@@ -22,17 +22,18 @@ Decimal phases appear between their surrounding integers in numeric order.
 ### Phase 1: Foundation & Single-Agent Validation
 **Goal**: Infrastructure is established and single agent extracts insights end-to-end
 **Depends on**: Nothing (first phase)
-**Requirements**: INF-01, INF-02, INP-01, INP-02, INS-01, INS-02, INS-03, INS-04
+**Requirements**: INF-01, INP-01, INP-02, INS-01, INS-02, INS-03, INS-04
 **Success Criteria** (what must be TRUE):
   1. User can paste interview transcript and receive validation feedback
   2. System extracts pain points, processes, and opportunities from transcript
   3. Extracted insights are displayed in structured format
   4. Progress indicator shows extraction status in real-time
   5. System handles invalid input with clear error messages
-**Plans**: TBD
+**Plans:** 2 plans
 
 Plans:
-- TBD (created during plan-phase)
+- [ ] 01-01-PLAN.md — Project scaffolding, types, schemas, and Claude client
+- [ ] 01-02-PLAN.md — Extraction server action, UI components, and end-to-end wiring
 
 ### Phase 2: Complete Agent Pipeline
 **Goal**: Full pipeline transforms transcripts into ranked Top 5 use cases automatically
@@ -85,7 +86,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Foundation & Single-Agent Validation | 0/TBD | Not started | - |
+| 1. Foundation & Single-Agent Validation | 0/2 | Planned | - |
 | 2. Complete Agent Pipeline | 0/TBD | Not started | - |
 | 3. Self-Orchestration & Coordination | 0/TBD | Not started | - |
 | 4. Dashboard & Production Readiness | 0/TBD | Not started | - |
