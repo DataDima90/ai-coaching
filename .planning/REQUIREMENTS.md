@@ -107,39 +107,39 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| INP-01 | — | Pending |
-| INP-02 | — | Pending |
-| INS-01 | — | Pending |
-| INS-02 | — | Pending |
-| INS-03 | — | Pending |
-| INS-04 | — | Pending |
-| UCG-01 | — | Pending |
-| UCG-02 | — | Pending |
-| UCE-01 | — | Pending |
-| UCE-02 | — | Pending |
-| UCE-03 | — | Pending |
-| UCE-04 | — | Pending |
-| RNK-01 | — | Pending |
-| RNK-02 | — | Pending |
-| RNK-03 | — | Pending |
-| AGT-01 | — | Pending |
-| AGT-02 | — | Pending |
-| AGT-03 | — | Pending |
-| DSH-01 | — | Pending |
-| DSH-02 | — | Pending |
-| DSH-03 | — | Pending |
-| DSH-04 | — | Pending |
-| DSH-05 | — | Pending |
-| OUT-01 | — | Pending |
-| OUT-02 | — | Pending |
-| INF-01 | — | Pending |
-| INF-02 | — | Pending |
+| INP-01 | Phase 1 | Pending |
+| INP-02 | Phase 1 | Pending |
+| INS-01 | Phase 1 | Pending |
+| INS-02 | Phase 1 | Pending |
+| INS-03 | Phase 1 | Pending |
+| INS-04 | Phase 1 | Pending |
+| INF-01 | Phase 1 | Pending |
+| INF-02 | Phase 4 | Pending |
+| UCG-01 | Phase 2 | Pending |
+| UCG-02 | Phase 2 | Pending |
+| UCE-01 | Phase 2 | Pending |
+| UCE-02 | Phase 2 | Pending |
+| UCE-03 | Phase 2 | Pending |
+| UCE-04 | Phase 2 | Pending |
+| RNK-01 | Phase 2 | Pending |
+| RNK-02 | Phase 2 | Pending |
+| RNK-03 | Phase 2 | Pending |
+| AGT-01 | Phase 3 | Pending |
+| AGT-02 | Phase 3 | Pending |
+| AGT-03 | Phase 3 | Pending |
+| DSH-01 | Phase 4 | Pending |
+| DSH-02 | Phase 4 | Pending |
+| DSH-03 | Phase 4 | Pending |
+| DSH-04 | Phase 4 | Pending |
+| DSH-05 | Phase 4 | Pending |
+| OUT-01 | Phase 4 | Pending |
+| OUT-02 | Phase 4 | Pending |
 
 **Coverage:**
 - v1 requirements: 27 total
-- Mapped to phases: 0
-- Unmapped: 27
+- Mapped to phases: 27
+- Unmapped: 0
 
 ---
 *Requirements defined: 2025-02-09*
-*Last updated: 2025-02-09 after initial definition*
+*Last updated: 2026-02-09 after roadmap creation*
