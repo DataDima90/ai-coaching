@@ -26,3 +26,11 @@ Be thorough but precise. Only extract what is actually discussed in the transcri
 // Model configuration
 export const CLAUDE_MODEL = 'claude-sonnet-4-5-20250929';
 export const MAX_TOKENS = 4096;
+
+// Stage-specific token limits for Phase 2 pipeline
+export const STAGE_MAX_TOKENS = {
+  extraction: 16384,  // Long transcripts produce many pain points/processes
+  generation: 16384,  // 8-15 use cases with detailed fields
+  evaluation: 16384,  // Detailed scores + rationale for each use case
+  ranking: 16384,     // Composite scores and rationale for all use cases
+} as const;
