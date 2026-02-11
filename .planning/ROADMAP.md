@@ -13,7 +13,7 @@ Transform interview transcripts into prioritized AI use cases through a self-orc
 Decimal phases appear between their surrounding integers in numeric order.
 
 - [x] **Phase 1: Foundation & Single-Agent Validation** - Infrastructure, data models, and first working agent
-- [ ] **Phase 2: Complete Agent Pipeline** - All specialist agents with sequential processing and validation gates
+- [x] **Phase 2: Complete Agent Pipeline** - All specialist agents with sequential processing and validation gates
 - [ ] **Phase 3: Self-Orchestration & Coordination** - Coordinator agent with dynamic task management and context handling
 - [ ] **Phase 4: Dashboard & Production Readiness** - User interface, export capabilities, and production hardening
 
@@ -45,10 +45,11 @@ Plans:
   3. System evaluates each use case for feasibility, business impact, technical complexity, and risks
   4. System automatically ranks all use cases and identifies Top 5
   5. Ranking logic is transparent with visible criteria and scoring
-**Plans**: TBD
+**Plans:** 2 plans
 
 Plans:
-- TBD (created during plan-phase)
+- [x] 02-01-PLAN.md — Pipeline backend: schemas, prompts, stage functions, resumable orchestrator
+- [x] 02-02-PLAN.md — Pipeline UI: tabbed results, progress indicator, retry support
 
 ### Phase 3: Self-Orchestration & Coordination
 **Goal**: Agents orchestrate themselves dynamically with visible reasoning and decision-making
@@ -87,7 +88,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Foundation & Single-Agent Validation | 2/2 | Complete | 2026-02-10 |
-| 2. Complete Agent Pipeline | 0/TBD | Not started | - |
+| 2. Complete Agent Pipeline | 2/2 | Complete | 2026-02-11 |
 | 3. Self-Orchestration & Coordination | 0/TBD | Not started | - |
 | 4. Dashboard & Production Readiness | 0/TBD | Not started | - |
 
