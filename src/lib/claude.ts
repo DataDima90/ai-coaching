@@ -1,8 +1,10 @@
 import Anthropic from '@anthropic-ai/sdk';
 
 // Singleton client -- reused across requests
+// maxRetries: 5 with exponential backoff handles low-tier rate limits (429)
 export const claude = new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY,
+  maxRetries: 5,
 });
 
 // System prompt for insight extraction from interview transcripts
