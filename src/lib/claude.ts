@@ -36,6 +36,6 @@ export const STAGE_MAX_TOKENS = {
 } as const;
 
 // Coordinator configuration for Phase 3 self-orchestration
-export const COORDINATOR_MAX_TOKENS = 4096;
-export const COORDINATOR_THINKING_BUDGET = 8192;
+export const COORDINATOR_MAX_TOKENS = 16384;
+export const COORDINATOR_THINKING_BUDGET = 10000;
 export const MAX_COORDINATOR_ITERATIONS = 10;

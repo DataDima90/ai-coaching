@@ -54,14 +54,16 @@ export function PipelineForm() {
   };
 
   // Determine which stages are already completed
-  const completedStageNames = [];
+  const completedStageNames: string[] = [];
   if (completedStages?.extraction) completedStageNames.push('extraction');
   if (completedStages?.useCases) completedStageNames.push('generation');
   if (completedStages?.evaluatedUseCases) completedStageNames.push('evaluation');
   if (completedStages?.ranking) completedStageNames.push('ranking');
 
+  const allStages = ['extraction', 'generation', 'evaluation', 'ranking'];
   const hasError = error && !result;
   const hasPartialResults = completedStageNames.length > 0 && !result;
+  const showProgress = isRunning || hasPartialResults;
 
   return (
     <div className="space-y-6">
@@ -96,15 +98,42 @@ export function PipelineForm() {
           )}
         </div>
 
-        {/* Completed stages indicator */}
-        {hasPartialResults && (
-          <div className="flex items-center gap-2 p-3 bg-green-50 border border-green-200 rounded-lg">
-            <span className="text-sm text-green-800 font-medium">Completed:</span>
-            {completedStageNames.map((name) => (
-              <Badge key={name} className="bg-green-100 text-green-800 border-green-300">
-                {stageLabels[name]}
-              </Badge>
-            ))}
+        {/* Stage progress tracker - visible during processing and after errors */}
+        {showProgress && (
+          <div className="p-4 border rounded-lg bg-muted/30">
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-sm font-medium">
+                Pipeline Progress: {completedStageNames.length}/{allStages.length} stages
+              </span>
+              {isRunning && (
+                <span className="text-xs text-muted-foreground animate-pulse">Processing...</span>
+              )}
+            </div>
+            <div className="flex gap-2">
+              {allStages.map((stage) => {
+                const isDone = completedStageNames.includes(stage);
+                const isActive = isRunning && !isDone &&
+                  completedStageNames.length === allStages.indexOf(stage);
+                return (
+                  <div key={stage} className="flex-1">
+                    <div
+                      className={`h-2 rounded-full transition-colors duration-500 ${
+                        isDone
+                          ? 'bg-green-500'
+                          : isActive
+                            ? 'bg-blue-400 animate-pulse'
+                            : 'bg-muted-foreground/20'
+                      }`}
+                    />
+                    <span className={`text-xs mt-1 block text-center ${
+                      isDone ? 'text-green-700 font-medium' : isActive ? 'text-blue-600' : 'text-muted-foreground'
+                    }`}>
+                      {isDone ? '\u2713 ' : ''}{stageLabels[stage]}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
 

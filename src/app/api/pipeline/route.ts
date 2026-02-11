@@ -4,7 +4,7 @@ import { runCoordinatorLoop } from '@/lib/agents/coordinator';
 import { CompletedStages } from '@/types/pipeline';
 
 export const dynamic = 'force-dynamic';
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 /**
  * SSE Route Handler for Phase 3 coordinator-based pipeline.
