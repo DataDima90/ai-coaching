@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { Plus } from 'lucide-react';
 import { Client } from '@/types/client';
 import { ClientCard } from '@/components/client-card';
+import { CreateClientDialog } from '@/components/create-client-dialog';
 import { Button } from '@/components/ui/button';
 
 export function Dashboard() {
@@ -92,15 +93,12 @@ export function Dashboard() {
         </div>
       )}
 
-      {/* TODO: CreateClientDialog will be added in Task 2 */}
-      {showCreateDialog && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-card p-6 rounded-lg">
-            <p className="text-muted-foreground">CreateClientDialog will be implemented in Task 2</p>
-            <Button onClick={() => setShowCreateDialog(false)} className="mt-4">Close</Button>
-          </div>
-        </div>
-      )}
+      {/* Create Client Dialog */}
+      <CreateClientDialog
+        open={showCreateDialog}
+        onOpenChange={setShowCreateDialog}
+        onClientCreated={handleClientCreated}
+      />
     </div>
   );
 }
