@@ -10,33 +10,32 @@ See: .planning/PROJECT.md (updated 2026-02-11)
 ## Current Position
 
 Phase: 4 of 7 (Foundation)
-Plan: Ready to plan
-Status: Roadmap complete, ready to plan phase
-Last activity: 2026-02-11 — v2.0 roadmap created
+Plan: 04-01 complete, executing 04-02
+Status: Wave 1 complete, executing Wave 2
+Last activity: 2026-02-11 — Plan 04-01 infrastructure complete
 
-Progress: [███░░░░░░░] 43% (3/7 phases complete - v1.0 shipped)
+Progress: [███░░░░░░░] 43% (3/7 phases complete - v1.0 shipped, Phase 4 in progress)
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 5
-- Average duration: ~13 min
-- Total execution time: ~67 minutes
+- Total plans completed: 6
+- Average duration: ~12 min
+- Total execution time: ~75 minutes
 
-**By Phase (v1.0):**
+**By Phase:**
 
 | Phase | Plans | Total | Avg/Plan |
 |-------|-------|-------|----------|
 | 1 - Foundation | 2 | ~30 min | ~15 min |
 | 2 - Pipeline | 2 | ~25 min | ~12.5 min |
 | 3 - Orchestration | 1 | ~12 min | ~12 min |
+| 4 - Foundation (v2.0) | 1/2 | ~8 min | ~8 min |
 
 **Recent Trend:**
 - Last 5 plans: varied by complexity
 - Trend: Stable
-- LOC delivered: ~4,694 TypeScript
-
-*v2.0 metrics will be tracked starting Phase 4*
+- LOC delivered: ~4,794 TypeScript
 
 ## Accumulated Context
 
@@ -49,6 +48,9 @@ Recent decisions affecting v2.0:
 - **Dashboard-first approach**: Client management as entry point before chat
 - **Vercel AI SDK**: Chat foundation while preserving existing Anthropic SDK for orchestration
 - **Hybrid coordinator**: Conversational mode + specialist dispatch in same agent
+- **Dark Atelier theme**: oklch palette, dark-only (no toggle), #0A0A0F background
+- **Client model**: current_milestone as text with DB check constraint (not enum)
+- **No RLS**: Auth deferred, clients table has no row-level security
 
 ### Pending Todos
 
@@ -56,13 +58,13 @@ None.
 
 ### Blockers/Concerns
 
-None identified. v2.0 architecture researched, validated patterns from existing v1.0 codebase.
+None identified.
 
 ## Session Continuity
 
 Last session: 2026-02-11
-Stopped at: v2.0 roadmap created. Ready for `/gsd:plan-phase 4`.
+Stopped at: Plan 04-01 complete. Executing Plan 04-02 (Dashboard UI).
 Resume file: None
 
 ---
-*Last updated: 2026-02-11 after v2.0 roadmap creation*
+*Last updated: 2026-02-11 after Plan 04-01 completion*
