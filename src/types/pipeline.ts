@@ -1,4 +1,5 @@
 import { ExtractionResult } from './insights';
+import { ActivityLogEntry } from './agent';
 
 // --- Use Case Generation Types ---
 
@@ -97,6 +98,7 @@ export interface PipelineState {
   completedStages?: CompletedStages;   // Partial results survive errors
   currentStage?: PipelineStage;        // Where we are / where we failed
   transcript?: string;                 // Preserve transcript for retries
+  activityLog?: ActivityLogEntry[];    // Agent activity log for Phase 3
   errors?: {
     transcript?: string[];
     _form?: string[];
