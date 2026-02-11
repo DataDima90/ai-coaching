@@ -30,7 +30,13 @@ Ein selbst-orchestrierendes Multi-Agenten-System fuer Beratungsprojekte. Nutzer 
 
 ### Active
 
-(Defined during v2.0 milestone planning via `/gsd:new-milestone`)
+- [ ] Berater interagiert per Chat-Konversation mit dem Coordinator-Agent
+- [ ] Coordinator entscheidet kontextbasiert ob er antwortet, Spezialisten aufruft, oder Rueckfragen stellt
+- [ ] Chat-Interface persistiert seitenweit (Root Layout)
+- [ ] Transkript-Upload ueber Chat (Drag & Drop oder Nachricht)
+- [ ] Ergebnisse (Insights, Use Cases) erscheinen als Rich Cards im Chat
+- [ ] Konversationen werden in Supabase persistiert
+- [ ] Vercel AI SDK als Chat-Foundation (useChat, streamText)
 
 ### Out of Scope
 
@@ -38,6 +44,10 @@ Ein selbst-orchestrierendes Multi-Agenten-System fuer Beratungsprojekte. Nutzer 
 - Automated Implementation — Unrealistische Erwartungen
 - Custom Agent Programming — Wartungsalbtraum, Security-Risiken
 - Mobile App — Web-first
+- Agent Scaling auf 10+ Spezialisten — v2.1+
+- Multi-Kunden-Kontext in einem Chat — v2.1+
+- @Mentions fuer direkten Agenten-Zugriff — v2.1+
+- Authentication/RLS — deferred, kein Multi-User in v2.0
 
 ## Context
 
@@ -72,5 +82,16 @@ Es existiert ein funktionierender Pipeline-Workflow (v1.0) mit Coordinator + 4 S
 | Dashboard statt Dokument-Export | Visuelle Aufbereitung fuer schnelle Erfassung | ⚠️ Revisit — Wird in v2.0 durch Chat UI ersetzt |
 | Vollautomatisch ohne Zwischenfeedback | Geschwindigkeit ist Hauptziel | ⚠️ Revisit — v2.0 fuehrt konversationelles Feedback ein |
 
+## Current Milestone: v2.0 Agent-First Chat
+
+**Goal:** Umbau von Form-Submit-Pipeline zu konversationellem Chat-Interface, bei dem der Coordinator-Agent als primaerer Gespraechspartner agiert und Spezialisten wie Coworker einschaltet.
+
+**Target features:**
+- Chat UI als primaere Interaktion (ersetzt Pipeline-Form)
+- Coordinator als Conversational Agent (statt Pipeline-Loop)
+- Rich Result Rendering im Chat (Use-Case-Karten, Insight-Listen)
+- Conversation Persistence in Supabase
+- Vercel AI SDK Integration
+
 ---
-*Last updated: 2026-02-11 after v1.0 milestone*
+*Last updated: 2026-02-11 after v2.0 milestone start*

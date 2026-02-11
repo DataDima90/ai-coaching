@@ -5,13 +5,14 @@
 See: .planning/PROJECT.md (updated 2026-02-11)
 
 **Core value:** Aus Interviews werden in Minuten AI Use Cases, die sonst 2 Stunden Handarbeit kosten — bei gleicher oder besserer Qualitaet.
-**Current focus:** Planning v2.0 — Agent-First Chat UI
+**Current focus:** v2.0 — Agent-First Chat UI (defining requirements)
 
 ## Current Position
 
-Milestone: v1.0 MVP shipped (2026-02-11)
-Status: Ready for v2.0 milestone planning
-Last activity: 2026-02-11 — v1.0 milestone completed and archived
+Phase: Not started (defining requirements)
+Plan: —
+Status: Defining requirements for v2.0
+Last activity: 2026-02-11 — Milestone v2.0 started
 
 ## Performance Metrics
 
@@ -39,7 +40,7 @@ None.
 ## Session Continuity
 
 Last session: 2026-02-11
-Stopped at: v1.0 milestone archived. Ready for `/gsd:new-milestone` to plan v2.0 Agent-First Chat UI.
+Stopped at: v2.0 milestone started. Defining requirements.
 
 ---
-*Last updated: 2026-02-11 after v1.0 milestone completion*
+*Last updated: 2026-02-11 after v2.0 milestone start*
