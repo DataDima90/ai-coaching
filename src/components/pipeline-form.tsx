@@ -1,7 +1,7 @@
 'use client';
 
-import { useActionState, useState } from 'react';
-import { runPipeline } from '@/app/actions/pipeline';
+import { useState } from 'react';
+import { usePipelineStream } from '@/lib/hooks/use-pipeline-stream';
 import { PipelineProgress } from '@/components/pipeline-progress';
 import { PipelineResults } from '@/components/pipeline-results';
 import { Button } from '@/components/ui/button';
@@ -17,32 +17,55 @@ const stageLabels: Record<string, string> = {
 };
 
 export function PipelineForm() {
-  const [state, formAction, pending] = useActionState(runPipeline, null);
+  const [transcript, setTranscript] = useState('');
   const [transcriptLength, setTranscriptLength] = useState(0);
+  const [validationError, setValidationError] = useState<string | null>(null);
+
+  const {
+    activityLog,
+    isRunning,
+    error,
+    result,
+    completedStages,
+    startPipeline,
+    reset,
+  } = usePipelineStream();
 
   const handleTextareaChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setTranscript(e.target.value);
     setTranscriptLength(e.target.value.length);
+    setValidationError(null);
+  };
+
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+
+    // Client-side validation
+    if (transcript.length < 100) {
+      setValidationError('Transcript must be at least 100 characters long');
+      return;
+    }
+
+    await startPipeline(transcript);
+  };
+
+  const handleRetry = async () => {
+    await startPipeline(transcript, completedStages);
   };
 
   // Determine which stages are already completed
-  const completed = state?.completedStages;
   const completedStageNames = [];
-  if (completed?.extraction) completedStageNames.push('extraction');
-  if (completed?.useCases) completedStageNames.push('generation');
-  if (completed?.evaluatedUseCases) completedStageNames.push('evaluation');
-  if (completed?.ranking) completedStageNames.push('ranking');
+  if (completedStages?.extraction) completedStageNames.push('extraction');
+  if (completedStages?.useCases) completedStageNames.push('generation');
+  if (completedStages?.evaluatedUseCases) completedStageNames.push('evaluation');
+  if (completedStages?.ranking) completedStageNames.push('ranking');
 
-  const hasError = state?.errors?._form && !state?.success;
-  const hasPartialResults = completedStageNames.length > 0 && !state?.success;
+  const hasError = error && !result;
+  const hasPartialResults = completedStageNames.length > 0 && !result;
 
   return (
     <div className="space-y-6">
-      <form action={formAction} className="space-y-4">
-        {/* Pass preserved transcript as hidden field for retries */}
-        {state?.transcript && (
-          <input type="hidden" name="transcript" value={state.transcript} />
-        )}
-
+      <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <div className="flex justify-between items-center mb-2">
             <label htmlFor="transcript" className="text-sm font-medium">
@@ -55,21 +78,20 @@ export function PipelineForm() {
 
           <Textarea
             id="transcript"
-            name={state?.transcript ? undefined : 'transcript'}
+            name="transcript"
+            value={transcript}
+            onChange={handleTextareaChange}
             placeholder="Paste your interview transcript here..."
             rows={8}
-            disabled={pending}
-            onChange={handleTextareaChange}
+            disabled={isRunning}
             className="resize-y min-h-[200px]"
           />
 
-          {state?.errors?.transcript && (
-            <div className="mt-2 space-y-1">
-              {state.errors.transcript.map((error: string, index: number) => (
-                <Alert key={index} variant="destructive">
-                  <AlertDescription>{error}</AlertDescription>
-                </Alert>
-              ))}
+          {validationError && (
+            <div className="mt-2">
+              <Alert variant="destructive">
+                <AlertDescription>{validationError}</AlertDescription>
+              </Alert>
             </div>
           )}
         </div>
@@ -88,34 +110,57 @@ export function PipelineForm() {
 
         {/* Error display */}
         {hasError && (
-          <div className="space-y-1">
-            {state.errors!._form!.map((error: string, index: number) => (
-              <Alert key={index} variant="destructive">
-                <AlertDescription>
-                  {error}
-                  {state.errors?._stage && (
-                    <span className="block text-xs mt-1 opacity-75">
-                      Failed at stage: {stageLabels[state.errors._stage] ?? state.errors._stage}
-                    </span>
-                  )}
-                </AlertDescription>
-              </Alert>
-            ))}
+          <div>
+            <Alert variant="destructive">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
           </div>
         )}
 
-        <Button type="submit" disabled={pending} className="w-full">
-          {pending
-            ? 'Processing Pipeline...'
-            : hasPartialResults
-              ? `Retry from ${stageLabels[state?.errors?._stage ?? ''] ?? 'failed stage'}`
-              : 'Analyze & Generate Use Cases'}
-        </Button>
+        <div className="flex gap-2">
+          <Button
+            type="submit"
+            disabled={isRunning || transcript.length < 100}
+            className="flex-1"
+          >
+            {isRunning
+              ? 'Processing...'
+              : hasPartialResults
+                ? 'Retry'
+                : 'Analyze & Generate Use Cases'}
+          </Button>
+
+          {hasPartialResults && !isRunning && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleRetry}
+              disabled={isRunning}
+            >
+              Retry from Checkpoint
+            </Button>
+          )}
+
+          {(result || error) && !isRunning && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                reset();
+                setTranscript('');
+                setTranscriptLength(0);
+                setValidationError(null);
+              }}
+            >
+              Reset
+            </Button>
+          )}
+        </div>
       </form>
 
-      <PipelineProgress pending={pending} />
+      <PipelineProgress entries={activityLog} isRunning={isRunning} />
 
-      {state?.success && state?.data && <PipelineResults data={state.data} />}
+      {result && <PipelineResults data={result} activityLog={activityLog} />}
     </div>
   );
 }
