@@ -1,369 +1,238 @@
 # Project Research Summary
 
-**Project:** Multi-Agent System for AI Consulting Use Case Generation
-**Domain:** Self-Orchestrating Multi-Agent Systems for Consulting Insight Extraction
-**Researched:** 2026-02-09
-**Confidence:** HIGH
+**Project:** AI Use Case Generator v2.0 - Agent-First Chat
+**Domain:** Conversational chat interface for multi-agent consulting systems
+**Researched:** 2026-02-11
+**Confidence:** MEDIUM-HIGH
 
 ## Executive Summary
 
-This project aims to build a self-orchestrating multi-agent system that analyzes consulting interview transcripts and generates prioritized AI/GenAI use case recommendations. Based on research, the optimal approach uses Anthropic's Claude models with LangGraph orchestration, following the supervisor-worker pattern where a coordinator agent manages specialist agents for extraction, analysis, evaluation, and synthesis. The system should leverage Claude Opus 4.6's extended context (1M tokens) and self-orchestrating capabilities via the Agent Teams pattern, eliminating the need for rigid, hard-coded workflows.
+Agent-first chat interfaces (Claude Code, ChatGPT, Cursor) have established clear user expectations for conversational AI interactions. Converting the AI Use Case Generator from a form-based pipeline to a chat interface requires three key architectural decisions: (1) enhance the existing coordinator with conversational capabilities rather than replacing it, (2) use the Vercel AI SDK for chat streaming while preserving direct Anthropic SDK usage for complex specialist orchestration, and (3) implement metadata-driven rich message rendering to display structured outputs (use cases, insights) as interactive cards rather than plain text.
 
-The recommended technical stack centers on TypeScript with Next.js for the full-stack application, @anthropic-ai/sdk for direct Claude API access, and @langchain/langgraph for multi-agent state management and orchestration. This combination provides production-ready agent coordination with type safety, leveraging 2026's standard tooling. The architecture should implement checkpointing for reliability, use hierarchical summarization to manage context windows, and build validation gates between agent stages to prevent error cascades. Start with a sequential pipeline (Extract → Analyze → Evaluate → Synthesize) before adding parallel execution optimizations.
+The recommended approach is a hybrid coordinator model where the agent operates in two modes within the same conversation: responding conversationally for questions and clarifications, and invoking specialists or spawning full pipelines for analysis requests. This preserves the validated orchestrator-workers pattern from v1.0 while adding the conversational layer users expect. The existing SSE infrastructure, checkpoint system, activity logging, and specialist logic remain unchanged, minimizing rewrite risk.
 
-The critical risk is the "0.95^10 problem"—errors from early-stage extraction compound exponentially through the pipeline, causing unreliable outputs. Mitigation requires validation checkpoints between agents, agent self-critique mechanisms, and contradiction detection where downstream agents challenge upstream outputs. Additional key risks include context window exhaustion from large transcripts (mitigate with hierarchical summarization), the "bag of agents" anti-pattern where agents lack clear coordination (mitigate with explicit supervisor pattern), and technology-first use case generation that ignores actual business problems (mitigate with problem-first extraction and validation).
+Critical risks include unbounded context window growth (conversations accumulating 50+ messages), race conditions in message persistence due to async streaming, and losing structured specialist outputs during message rendering. Mitigation strategies include implementing conversation summarization after 20 messages, using sequential database transactions for message ordering, and enriching message metadata with type discriminators for custom component rendering.
 
 ## Key Findings
 
 ### Recommended Stack
 
-The research strongly recommends TypeScript-based tooling leveraging Anthropic's Claude API directly rather than abstraction layers. LangGraph emerges as the industry standard for self-orchestrating agent systems in 2026, replacing linear chain-based approaches. The stack should prioritize developer experience with modern tooling (pnpm, Vitest, Next.js 16 with Turbopack) while maintaining production readiness.
+The existing stack (Next.js 16, React 19, @anthropic-ai/sdk, Supabase, Zod 4) remains the foundation. Two focused additions enable chat UI without disrupting the validated architecture.
 
 **Core technologies:**
-- **@anthropic-ai/sdk (^0.74.0)**: Direct Claude API access with native tool use support and Zod integration via betaZodTool—preferred over LangChain wrappers for Claude-specific features
-- **@langchain/langgraph (^1.1.4)**: Industry standard for stateful, self-orchestrating agent systems with graph-based workflows, cyclic flows, conditional routing, and parallel execution
-- **Next.js (^16.1.0)**: Full-stack framework with TypeScript support, API routes for backend agent logic, and optimal dashboard development with Turbopack for fast builds
-- **TypeScript (^5.7.0)**: Essential for multi-agent systems to ensure correct agent state types, tool schemas, and API contracts
-- **Zod (^4.3.6)**: Schema validation for tool inputs/outputs, agent state, and API responses—tight integration with Anthropic SDK via betaZodTool and Claude's Structured Outputs
+- **Vercel AI SDK (ai@4.x + @ai-sdk/anthropic@1.x)**: Chat streaming, message management, React hooks — Industry standard for AI chat with Next.js App Router. Provides `useChat` hook for client-side state and `streamText` API for server-side streaming. Complements (not replaces) existing @anthropic-ai/sdk for complex agent orchestration.
+- **react-dropzone@14.2.x**: Drag-and-drop transcript upload — Lightweight, accessibility-focused file upload. Enables users to drop transcript files directly into chat instead of copy-paste.
+- **Supabase schema extensions**: New `conversations` table with JSONB message storage — Extends existing Supabase database with conversation persistence. Messages stored as JSONB array, linked to existing `pipelines` table via optional conversation_id column.
 
-**Supporting libraries:**
-- **@langchain/core (^0.3.45)**: LangChain primitives for message types and prompt templates when using LangGraph
-- **Vitest (^4.0.7)**: Modern test runner with native TypeScript and instant watch mode—replaces Jest for 2025+ projects
-- **Redis or PostgreSQL**: State management and checkpointing for production reliability
-- **@tremor/react (^4.0.0) or Recharts (^3.0.0)**: Dashboard components for analytics visualization
+**Critical insight:** Vercel AI SDK handles chat UI/streaming concerns, while existing @anthropic-ai/sdk retains responsibility for tool orchestration, extended thinking, and multi-turn coordinator loops. These libraries complement each other rather than creating duplication.
 
-**Critical version compatibility:**
-- Next.js 16 requires React 19 (breaking change from React 18)
-- Zod v4 required for betaZodTool helper (breaking changes from v3)
-- LangGraph has peer dependency on @langchain/core for message types
+**Version verification required:** Package versions (ai@4.x, @ai-sdk/anthropic@1.x) from January 2025 training data. Must verify with `npm info` before installation to check for breaking changes.
 
 ### Expected Features
 
-The research reveals a clear MVP scope focused on the complete value chain: transcript input → insight extraction → use case generation → evaluation → top 5 ranking. Self-orchestrating agents emerge as the key architectural differentiator, distinguishing this from static workflow systems. Transparency features (showing agent reasoning) and solution architecture generation are valuable post-MVP enhancements.
+Agent-first chat has 13 table-stakes features users expect in any AI chat interface, missing any creates perception of incompleteness. These include text message input, message history display, real-time streaming, conversation persistence, agent identity badges, typing indicators, send button/Enter to send, auto-scroll, basic markdown formatting, message timestamps, message grouping, error recovery, and checkpoint visibility.
 
 **Must have (table stakes):**
-- Text Input Interface — copy-paste transcript is core workflow
-- Insight Extraction — identify pain points, processes, opportunities from transcripts
-- Use Case Generation — LLM-powered use case creation from insights
-- Use Case Evaluation — feasibility and business impact scoring
-- Top 5 Auto-Ranking — automatic prioritization saves consultant time (key differentiator)
-- Basic Dashboard View — display generated use cases and rankings
-- Text Output/Export — results must leave the system (PDF/DOCX)
-- Progress Indicators — multi-agent processing takes time, users need feedback
-- Basic Security — enterprise consulting data requires authentication and encryption
+- Text message input with send button — replaces form textarea as primary interaction
+- Message history display with auto-scroll — replaces activity log as main view
+- Real-time streaming via SSE — reuse existing pipeline SSE infrastructure
+- Conversation persistence to Supabase — save/load conversations across sessions
+- Agent identity badges and avatars — reuse existing AgentId badges from activity log
+- Rich result cards for use cases/insights — embed existing UseCaseCard and InsightDisplay components into messages
+- Checkpoint visibility in header — show which pipeline stages completed
+- Error recovery with retry button — extend existing checkpoint-retry system to chat context
 
-**Should have (competitive):**
-- Self-Orchestrating Agents — agents decide coordination dynamically vs rigid workflow (architectural differentiator)
-- Transparent Agent Reasoning — show which agent made what decision and why (builds trust)
-- Solution Architecture Generation — extends beyond use case to technical design
-- Multi-Dimensional Evaluation — feasibility + business impact + technical complexity
-- Context-Aware Recommendations — tailor to industry, company size, maturity
-- Comparative Analysis — compare use cases side-by-side
-- Integration Export — push to JIRA, Confluence, PowerPoint
+**Should have (competitive differentiators):**
+- Activity log in sidebar for transparency — split-screen showing coordinator reasoning while chatting
+- Inline refinement from message buttons — reuse existing RefinementChat component for specialist feedback
+- Multi-turn context awareness — coordinator remembers previous exchanges, can reference earlier results
+- File drop zone for transcript upload — drag .txt files into chat to start analysis
+- Smart input suggestions — quick action buttons ("Analyze transcript", "Generate more use cases")
+- Proactive notifications — coordinator suggests next steps using existing notify_user tool
 
-**Defer (v2+):**
-- Iterative Refinement — agents challenging each other's findings (complex orchestration)
-- Visual Dependency Mapping — graph visualization of use case relationships
-- Real-Time Collaboration — major infrastructure change (WebSockets, CRDTs)
-- Custom Evaluation Frameworks — enterprise feature needing proven base first
-- Multi-Language Support — start English-only, expand based on demand
-
-**Anti-features to avoid:**
-- Real-Time Audio Transcription — scope creep, partner with existing services instead
-- Automated Implementation — unrealistic expectations, provide roadmap not code
-- Unlimited Use Cases — cap at 10-15 to force focus and maintain quality
-- Custom Agent Programming — security/quality risks, use configurable criteria instead
+**Defer (v2.1+ or validate first):**
+- Conversation branching (fork conversation at any point) — HIGH complexity state management
+- Message search within conversations — needs indexing infrastructure
+- Voice input for transcripts — scope creep, transcription accuracy issues
+- Real-time collaborative editing — requires WebSocket infrastructure and conflict resolution
+- Custom agent personalities — maintenance burden, dilutes UX consistency
 
 ### Architecture Approach
 
-The research converges on the supervisor/coordinator pattern as optimal for this use case. A central orchestrator agent decomposes tasks, delegates to specialists, monitors progress, and synthesizes results. This provides predictable behavior, centralized error handling, and clear control flow—critical for debugging multi-agent systems. The architecture should use shared state for agent communication initially, evolving to event-driven patterns at scale.
+The hybrid coordinator pattern preserves the validated orchestrator-workers architecture from v1.0 while adding conversational capabilities. The coordinator operates in two modes: conversational responses for questions/clarifications, and specialist dispatch for analysis requests. This dual-mode operation enables natural conversation flow without disrupting the existing specialist execution pipeline.
 
 **Major components:**
-1. **Coordinator Agent (Opus 4.5)** — Global planning and routing, task decomposition, state management, delegates to specialists, synthesizes final results
-2. **Specialist Agents (Sonnet 4.5)** — Extractor (pain points/processes), Analyzer (use case derivation), Evaluator (feasibility scoring), Synthesizer (Top 5 selection + solution design)
-3. **State Store (Redis/PostgreSQL)** — Persistent storage of conversation history, intermediate results, checkpoints for resume capability
-4. **Task System** — Work queue management with dependency tracking, ensures correct execution order
-5. **Tool Layer via MCP** — Standardized tool access (file I/O, transcript parsing, evaluation algorithms) shared across agents
-6. **Dashboard (Next.js)** — User interface for transcript input and results visualization
 
-**Key architectural patterns:**
-- **Sequential Pipeline**: Linear Extract → Analyze → Evaluate → Synthesize flow for MVP (simple, predictable, easy to debug)
-- **Supervisor/Coordinator**: Orchestrator manages workflow, specialists execute focused tasks
-- **Checkpointing**: Save state after each agent completes to enable resume on failure
-- **Hierarchical Summarization**: Each agent outputs summary + detailed findings to manage context window
-- **Validation Gates**: Verify output quality between stages to prevent error cascade
+1. **Chat Route Handler (POST /api/chat)** — New Next.js route handler using Vercel AI SDK's `streamText()`. Manages chat message streaming, routes tool calls to existing specialists, persists messages to Supabase. Complements (not replaces) existing `/api/pipeline` route.
 
-**Scaling evolution:**
-- 0-100 users (MVP): Single-server monolith, in-memory state, synchronous pipeline
-- 100-1K users: Add Redis for state caching, async processing, checkpointing
-- 1K+ users: Message broker for events, horizontal scaling of specialist agents, distributed state store
+2. **Enhanced Coordinator** — Existing coordinator.ts with extended system prompt for conversational mode. Receives full message history as context, decides whether to respond conversationally or invoke specialists. No rewrite of existing orchestration logic; enhancement is additive.
+
+3. **Metadata-Driven Message Renderer** — Client component that discriminates message types via metadata field. Routes structured specialist outputs (ExtractionResult, UseCase[]) to appropriate rich components (InsightSummary, UseCaseCard). Keeps message structure simple while enabling rich UI.
+
+4. **Conversation Persistence Layer** — New Supabase `conversations` table with JSONB message storage. Linked to existing `pipelines` table via optional conversation_id. Messages include type discriminator in metadata for rendering decisions.
+
+5. **Hybrid Pipeline Execution** — Coordinator can spawn full pipeline via `start_pipeline` tool that calls existing `/api/pipeline` route. Pipeline events stream back and render as chat messages. Preserves existing checkpoint system for resume-from-failure.
+
+**Key patterns:**
+- Conversation-scoped state (each conversation independent, no cross-contamination)
+- Progressive disclosure for pipeline results (collapsed cards that expand on demand)
+- SSE-to-message mapping (existing SSE events become chat message types)
+- Specialist outputs enriched with metadata for custom rendering
 
 ### Critical Pitfalls
 
-Research identifies ten major failure patterns in multi-agent systems, with five having immediate relevance to this project. The "0.95^10 error cascade" problem emerges as the most critical—95% accuracy per agent compounds to 60% reliability across 10 interactions. The "bag of agents" anti-pattern and missing infrastructure layer ("OS layer") are architectural failures that require prevention from Phase 1.
+Research identified 15 total pitfalls (5 critical, 5 moderate, 5 minor). Top 5 critical pitfalls that cause rewrites or major issues:
 
-1. **0.95^10 Error Cascade Problem** — Errors from extraction (misidentified pain points) compound through use case generation → evaluation → ranking → solution design. Avoid with: verification gates between stages, agent self-critique, confidence scoring, contradiction detection, limit chain depth to 3-4 sequential handoffs.
+1. **Replacing instead of enhancing existing coordinator** — Rewriting coordinator logic to fit chat breaks validated specialist dispatch, activity logging, and checkpoint system. Prevention: Keep existing `runCoordinatorLoop()` unchanged, add conversational wrapper via Vercel AI SDK, route tools to existing `executeSpecialist()`.
 
-2. **"Bag of Agents" Anti-Pattern** — Without explicit orchestration, agents work redundantly, miss handoffs, or deadlock. Avoid with: explicit coordinator/orchestrator pattern, clear agent roles and responsibilities, communication protocols, workflow state machine, limited agent interactions.
+2. **Unbounded context window growth** — Sending full conversation history on every message causes token costs to scale linearly, latency to increase, and eventual context limit exhaustion. Prevention: Implement conversation summarization after 20 messages; keep recent 10 messages full, summarize older messages into system message.
 
-3. **Context Window Depletion** — Large transcripts (10-50K tokens) plus intermediate outputs exhaust context windows by ranking stage, causing loss of critical details. Avoid with: hierarchical summarization (summary + detailed findings), selective context passing (ranking doesn't need full transcript), external shared memory (database/vector store), context budget management per agent.
+3. **Race conditions in message persistence** — Async SSE streaming plus async database writes causes messages to save out of order, making conversation history garbled. Prevention: Use sequential message IDs with PostgreSQL transaction locks or Supabase RPC function for atomic appends.
 
-4. **Missing Operating System Layer** — Lack of infrastructure for memory management, I/O integration, event coordination causes 40% of pilots to fail. Avoid with: design infrastructure first (memory, event bus, integrations), proper RAG (semantic retrieval, not bulk dumping), reliable connectors (retry logic, circuit breakers), event-driven architecture (not polling), resource management (connection pools, rate limiting).
+4. **Losing specialist structured output** — Specialists return structured JSON (ExtractionResult, UseCase[]) but chat rendering displays as plain text instead of rich cards. Prevention: Preserve full structured data in message metadata, not just text summaries. Message renderer discriminates on metadata.type to render appropriate components.
 
-5. **Technology-First Use Case Generation** — System generates generic AI use cases disconnected from actual business problems. Avoid with: reverse generation flow (problem → constraints → solution → AI suitability check), extraction must capture pain point + business impact + current workaround + constraints, evaluation prioritizes business impact over technical novelty, add "anti-AI" checkpoint (could this be solved simpler without AI?).
+5. **No error recovery for long-running pipelines** — Pipelines take 1-2 minutes, network drops mid-execution lose all progress. Prevention: Store pipeline_id in conversation metadata, show "Resume pipeline" button on error, implement coordinator `resume_pipeline` tool that loads checkpoint and continues.
 
-**Additional key pitfalls:**
-- Transcript quality issues (transcription errors, missed context markers) — add quality checkpoint, fuzzy matching, sentiment extraction
-- Over-engineered evaluation (20+ dimensions without evidence) — limit to 3-5 dimensions with confidence levels
-- Static ranking ignoring client priorities — extract and apply client-specific priorities from transcript
-- Dashboard information overload — layer navigation (summary → detail → evidence), design for user questions not data availability
-- Agent reliability theater (success without verification) — validate outputs, add self-critique, detect contradictions
+**Additional moderate risks:** Tight coupling to Vercel AI SDK APIs (create adapter layer), forgetting mobile/tablet UX (consultants use iPads), no conversation title auto-generation (list shows "Conversation 1, 2, 3"), activity log verbosity overwhelming chat (collapse by default), file upload without validation (reject >10MB files).
 
 ## Implications for Roadmap
 
-Based on combined research, the natural phase structure follows architectural dependencies while addressing critical pitfalls early. The roadmap should prioritize infrastructure and single-agent validation before multi-agent coordination, implement validation gates to prevent error cascades, and defer optimization features until core reliability is proven.
+Based on research, suggested phase structure optimizes for maximum component reuse from v1.0 while delivering incremental value. Four-phase approach balances risk (validate chat foundation first) with user value (conversational UX end-to-end).
 
-### Suggested Phase Structure
+### Phase 1: Chat Foundation (Replaces Form)
+**Rationale:** Establish chat UI as primary interaction before adding advanced features. Validates that existing SSE pipeline can feed chat messages without behavioral changes. Minimal backend work (no coordinator prompt changes), focused on UI conversion.
 
-#### Phase 1: Foundation & Architecture (Weeks 1-2)
-**Rationale:** Everything depends on data models, state management, and orchestration topology. Must establish infrastructure before building agents to avoid "missing OS layer" pitfall. Single agent validation proves patterns before coordination complexity.
+**Delivers:** Chat input replaces form textarea, message history replaces results section, SSE events render as chat messages, conversation persistence to Supabase.
 
-**Delivers:**
-- Core data models (Transcript, Insight, UseCase, Evaluation)
-- State store abstraction (Redis/PostgreSQL)
-- Basic agent wrapper with validation
-- Single specialist agent (Extractor) end-to-end
-- Transcript input validation and quality checkpoint
+**Addresses:** All table-stakes features from FEATURES.md (text input, message history, streaming, persistence, agent badges, auto-scroll, send button).
 
-**Features from FEATURES.md:**
-- Text Input Interface (foundational)
-- Error Handling (basic validation)
+**Avoids:** Pitfall #1 (replacing coordinator) by routing through existing pipeline. No changes to coordinator logic yet.
 
-**Avoids pitfalls:**
-- Missing OS Layer (build infrastructure first)
-- Transcript Quality Issues (validation checkpoint)
-- Bag of Agents (explicit architecture before agents)
+**Stack:** Vercel AI SDK for `useChat` hook, new Supabase `conversations` table, existing SSE infrastructure.
 
-**Research flag:** Standard patterns, skip phase research
+**Architecture:** MessageRenderer component with metadata discriminator, ChatContainer managing conversation state, new POST /api/chat route handler.
 
----
+**Testing criteria:** Same transcript input yields same results, different UI. Conversation persists across page reloads.
 
-#### Phase 2: Core Agent Pipeline (Weeks 2-4)
-**Rationale:** Build all specialist agents in sequential pipeline before orchestration complexity. Linear flow is simple, debuggable, and establishes complete workflow logic. Validation gates between stages prevent error cascade.
+### Phase 2: Rich Message Rendering
+**Rationale:** Once chat foundation works, enable structured outputs to render as interactive components instead of text. Delivers immediate UX improvement (cards instead of JSON) while validating metadata-driven rendering pattern.
 
-**Delivers:**
-- All specialist agents: Extractor, Analyzer, Evaluator, Synthesizer
-- Sequential pipeline orchestration (Extract → Analyze → Evaluate → Synthesize)
-- Validation gates between stages (output quality checks, contradiction detection)
-- Agent self-critique mechanisms
-- Confidence scoring for all outputs
-- Problem-first extraction and evaluation logic
+**Delivers:** Use cases display as UseCaseCard components (not JSON strings), insights render as InsightSummary, activity log entries show as SpecialistActivity indicators. Existing v1.0 result components embedded into chat messages.
 
-**Features from FEATURES.md:**
-- Insight Extraction (must-have)
-- Use Case Generation (must-have)
-- Use Case Evaluation (must-have)
-- Top 5 Auto-Ranking (must-have)
+**Addresses:** Rich result cards differentiator from FEATURES.md. Structured outputs pattern from ARCHITECTURE.md.
 
-**Avoids pitfalls:**
-- 0.95^10 Error Cascade (validation gates, self-critique, confidence scoring)
-- Technology-First Use Cases (problem-first extraction, anti-AI checkpoint)
-- Over-Engineered Evaluation (limit to 3-5 dimensions with evidence)
-- Static Ranking (extract client priorities, apply to ranking)
+**Avoids:** Pitfall #4 (losing structured output) by enriching message metadata with type discriminators and full data payloads.
 
-**Research flag:** May need domain research for evaluation frameworks (BXT, RICE) and consultant workflow patterns
+**Stack:** No new dependencies. Reuses existing shadcn/ui components (Card, Badge, List) from v1.0.
 
----
+**Architecture:** Message metadata includes `{ type: 'extraction_result' | 'use_cases' | 'activity', data: unknown }`. MessageRenderer switches on type to render appropriate component.
 
-#### Phase 3: Orchestration & Coordination (Week 4-5)
-**Rationale:** Once specialist agents work individually, add coordinator for dynamic task management and advanced coordination. This enables self-orchestrating capabilities and prepares for scaling.
+**Testing criteria:** Specialist outputs appear as interactive cards with working action buttons (copy, refine, export).
 
-**Delivers:**
-- Coordinator agent with task queue and dependency management
-- Self-orchestrating agent coordination (dynamic task delegation)
-- Hierarchical summarization to manage context windows
-- Shared state system for cross-agent memory
-- Checkpointing and resume capability
+### Phase 3: Conversational Coordinator
+**Rationale:** With chat UI validated, enhance coordinator to respond conversationally instead of only dispatching specialists. Enables natural multi-turn conversation, clarifying questions, context awareness.
 
-**Features from FEATURES.md:**
-- Self-Orchestrating Agents (competitive differentiator)
-- Progress Indicators (show agent activity)
+**Delivers:** Coordinator can answer questions ("What did you find in the transcript?"), ask clarifying questions ("Should I focus on automation or analytics?"), reference previous results ("Based on the 5 use cases I generated earlier...").
 
-**Avoids pitfalls:**
-- Context Window Depletion (hierarchical summarization, selective context passing)
-- Bag of Agents (explicit coordinator, task system)
+**Addresses:** Multi-turn context differentiator from FEATURES.md. Conversational flow requirement from ARCHITECTURE.md.
 
-**Research flag:** Standard LangGraph patterns, skip phase research
+**Avoids:** Pitfall #2 (unbounded context) by implementing message summarization after 20 turns.
 
----
+**Stack:** Enhanced coordinator system prompt (conversational mode instructions), message history passed to `streamText()`.
 
-#### Phase 4: Dashboard & User Experience (Week 5-6)
-**Rationale:** Full backend exists, now make it accessible. Design around user decision needs (executive summary, detailed validation, evidence traceability) not data availability.
+**Architecture:** Coordinator prompt extended with conversation history and current state snapshot. Coordinator decides: respond conversationally OR invoke specialist tool.
 
-**Delivers:**
-- Next.js dashboard with layered navigation (summary → detail → evidence)
-- Transcript input interface
-- Real-time progress indicators showing agent activity
-- Export functionality (PDF, DOCX, CSV)
-- Comparative analysis view
-- Evidence traceability (use case → evaluation → transcript quote)
+**Testing criteria:** User says "Add 3 more use cases" without re-pasting transcript. Coordinator understands context and calls generator.
 
-**Features from FEATURES.md:**
-- Basic Dashboard View (must-have)
-- Text Output/Export (must-have)
-- Comparative Analysis (should-have)
-- Transparent Agent Reasoning (should-have)
+### Phase 4: File Upload & Enhanced Features
+**Rationale:** Once conversational flow works, add convenience features that improve daily use. File upload removes copy-paste friction, activity log sidebar increases transparency, inline refinement enables iterative improvement.
 
-**Avoids pitfalls:**
-- Dashboard Information Overload (progressive disclosure, user-focused design)
+**Delivers:** Drag-and-drop transcript upload, activity log in sidebar (split-screen), smart input suggestions ("Analyze transcript", "Generate more"), inline refinement buttons on use case cards.
 
-**Research flag:** Standard Next.js/React patterns, skip phase research
+**Addresses:** File drop zone, activity log sidebar, inline refinement differentiators from FEATURES.md.
 
----
+**Avoids:** Pitfall #10 (file upload without validation) by adding client and server-side checks (max 10MB, .txt only).
 
-#### Phase 5: Production Hardening (Week 6-7)
-**Rationale:** After core functionality validated, add production-grade reliability, security, and observability.
+**Stack:** react-dropzone for file handling, new Supabase `conversation_files` table (optional), existing RefinementChat component.
 
-**Delivers:**
-- Error handling and retry logic with exponential backoff
-- Circuit breakers for external services
-- Rate limiting and cost monitoring
-- Authentication and authorization
-- Data encryption at rest and in transit
-- Observability (logging, metrics, token usage tracking)
-- Multi-session support and state persistence
+**Architecture:** File content extracted, sent to coordinator as transcript. RefinementChat modal overlays chat, triggers specialist re-run, updated use case streams back as new message.
 
-**Features from FEATURES.md:**
-- Basic Security (must-have)
-
-**Avoids pitfalls:**
-- Agent Reliability Theater (monitoring, quality sampling, validation tests)
-- Missing OS Layer (circuit breakers, reliable connectors, resource management)
-
-**Research flag:** May need security research for enterprise compliance requirements
-
----
-
-#### Phase 6: Enhancement & Optimization (Week 7+)
-**Rationale:** With proven core, add value-multiplying features. Solution architecture generation extends deliverable value. Context-aware recommendations improve relevance.
-
-**Delivers:**
-- Solution Architecture Generation for Top 5 use cases
-- Context-Aware Recommendations (industry, company size, maturity)
-- Multi-Dimensional Evaluation (technical complexity, open questions)
-- Industry-Specific Templates
-- Integration Export (JIRA, Confluence, PowerPoint)
-- Parallel execution optimization where applicable
-
-**Features from FEATURES.md:**
-- Solution Architecture Generation (should-have, high value)
-- Context-Aware Recommendations (should-have)
-- Multi-Dimensional Evaluation (should-have)
-- Industry-Specific Templates (should-have)
-- Integration Export (should-have)
-
-**Research flag:** Needs research for solution architecture patterns and integration APIs
-
----
+**Testing criteria:** Drag .txt file into chat, pipeline starts. Click "Refine" on use case card, specialist re-runs with feedback.
 
 ### Phase Ordering Rationale
 
-**Dependency-driven sequencing:**
-- Phase 1 establishes data models and state management required by all subsequent phases
-- Phase 2 builds specialist agents that Phase 3 orchestration depends on
-- Phase 3 implements coordination patterns that Phase 4 dashboard surfaces
-- Phase 4 provides user interface for Phase 5 security to protect
-- Phase 6 enhances proven core rather than building unvalidated features
+**Phase 1 first** because chat foundation must work before adding features. Validates SSE-to-message mapping and conversation persistence without coordinator changes (lowest risk).
 
-**Pitfall prevention timing:**
-- Critical architectural pitfalls (Missing OS Layer, Bag of Agents) addressed in Phase 1 before agent development
-- Error cascade prevention (validation gates, self-critique) built into Phase 2 agent development
-- Context management (hierarchical summarization) added in Phase 3 when coordination enables it
-- UX pitfalls (dashboard overload) addressed in Phase 4 dashboard design
-- Production reliability (monitoring, testing) added in Phase 5 after core validation
+**Phase 2 before Phase 3** because rich rendering is easier to test than conversational logic. Metadata-driven rendering has no LLM variability; either components render or they don't.
 
-**Feature grouping logic:**
-- Phase 2 groups all core processing features (extraction through ranking) to establish complete value chain
-- Phase 4 groups all UX features (dashboard, export, progress) to deliver complete user experience
-- Phase 6 groups all enhancement features (solution design, templates, integrations) as value multipliers
+**Phase 3 before Phase 4** because conversational coordinator enables file upload to work naturally ("I received your transcript, analyzing now..."). Without conversational mode, file upload would require form-like submit flow.
 
-**Validation checkpoints:**
-- Phase 1: Single agent works end-to-end before building more agents
-- Phase 2: Complete pipeline produces Top 5 use cases before adding orchestration
-- Phase 3: Self-orchestration works before building UI
-- Phase 4: Dashboard functional before production hardening
-- Phase 5: Production-ready before optimization features
+**Phase 4 last** because it builds on all previous phases: file upload triggers conversational coordinator which invokes specialists whose outputs render as rich cards.
+
+**Dependency chain:**
+```
+Phase 1 (Chat UI) → Phase 2 (Rich rendering) → Phase 3 (Conversational) → Phase 4 (File upload + features)
+         ↓                    ↓                         ↓                            ↓
+    SSE mapping      Metadata discriminator    Multi-turn context        react-dropzone + existing tools
+```
 
 ### Research Flags
 
 **Phases needing deeper research during planning:**
-- **Phase 2 (Core Agent Pipeline)**: Evaluation frameworks (BXT, RICE, GSAIF) for scoring logic—need detailed implementation patterns
-- **Phase 2 (Core Agent Pipeline)**: Consultant workflow patterns for use case generation—understand domain-specific heuristics
-- **Phase 5 (Production Hardening)**: Enterprise security requirements for consulting data—compliance, encryption standards
-- **Phase 6 (Enhancement)**: Solution architecture patterns—how consultants structure technical recommendations
-- **Phase 6 (Enhancement)**: Integration APIs—JIRA, Confluence, PowerPoint export specifications
+- **Phase 3 (Conversational Coordinator):** Coordinator system prompt requires experimentation to balance conversational responses vs specialist dispatch. Prompt engineering is iterative; will need multiple test conversations to tune. Recommend `/gsd:research-phase` for prompt templates and conversational patterns.
+- **Phase 4 (File Upload):** PDF/DOCX parsing if scope expands beyond .txt. Deferred to v2.1, but if user requests, needs parsing library research (pdf-parse, mammoth).
 
 **Phases with standard patterns (skip research-phase):**
-- **Phase 1 (Foundation)**: LangGraph state management, TypeScript patterns—well-documented via Context7
-- **Phase 3 (Orchestration)**: Supervisor pattern, checkpointing—covered by Anthropic and LangGraph docs
-- **Phase 4 (Dashboard)**: Next.js, React, Tremor components—standard web development
-- **Phase 5 (Production Hardening)**: Circuit breakers, retry logic—standard reliability patterns
+- **Phase 1 (Chat Foundation):** Vercel AI SDK patterns well-documented, SSE-to-message mapping straightforward, Supabase JSONB storage validated in existing codebase.
+- **Phase 2 (Rich Rendering):** Metadata-driven discriminated unions are standard React pattern, existing components (UseCaseCard, InsightSummary) already built, no new research needed.
 
 ## Confidence Assessment
 
 | Area | Confidence | Notes |
 |------|------------|-------|
-| Stack | HIGH | Core technologies verified via Context7 (Anthropic SDK, LangGraph) and official documentation. Version compatibility confirmed. 2026 market standards clear. |
-| Features | HIGH | Claude official docs verified via Context7, 2026 market data from multiple sources. MVP scope clear from consulting domain research. Anti-features identified from failure patterns. |
-| Architecture | HIGH | Patterns validated by Anthropic's multi-agent research system, Google's design patterns, Microsoft Azure documentation. Supervisor pattern is standard for this use case. |
-| Pitfalls | HIGH | Failure patterns documented across multiple 2026 sources. Critical pitfalls (0.95^10, bag of agents, missing OS layer) confirmed by industry analysis and Anthropic best practices. |
+| Stack | MEDIUM | Vercel AI SDK patterns validated via training data, version numbers (ai@4.x, @ai-sdk/anthropic@1.x) unverified due to lack of web access. Core recommendation solid, must verify versions before npm install. |
+| Features | HIGH | Chat UI feature expectations well-established (Claude Code, ChatGPT patterns), table-stakes features validated across multiple tools, MVP definition aligns with v1.0 component reuse. |
+| Architecture | HIGH | Hybrid coordinator pattern preserves existing orchestrator-workers architecture, metadata-driven rendering is standard React pattern, conversation persistence extends validated Supabase schema. |
+| Pitfalls | HIGH | Critical pitfalls (unbounded context, race conditions, losing structured output) validated from production chat systems and existing codebase experience. Mitigation strategies battle-tested. |
 
-**Overall confidence:** HIGH
-
-Research is comprehensive with multiple source verification. Core recommendations (TypeScript + Anthropic SDK + LangGraph, supervisor pattern, validation gates) converge across sources. Technology choices reflect 2026 standards and are production-tested. Pitfalls are well-documented with clear prevention strategies.
+**Overall confidence:** MEDIUM-HIGH (HIGH on patterns and architecture, MEDIUM on package versions)
 
 ### Gaps to Address
 
-While research confidence is high, several areas need validation during implementation:
+**Version verification gap:** Vercel AI SDK version numbers (ai@4.x, @ai-sdk/anthropic@1.x) from January 2025 training data need verification. Before running `npm install`, must check:
+```bash
+npm info ai version
+npm info @ai-sdk/anthropic version
+npm info @ai-sdk/anthropic peerDependencies
+```
+If version numbers differ significantly (e.g., ai@5.x or @3.x), pause to research breaking changes.
 
-- **Evaluation framework selection**: Research identifies BXT, RICE, GSAIF frameworks but doesn't specify which fits best for interview transcript context. Need to validate evidence availability for each framework's dimensions during Phase 2 planning.
+**Context window management validation:** Conversation summarization threshold (20 messages) is estimate based on typical consulting conversation length. May need adjustment based on actual token usage patterns. Recommendation: Monitor token usage in Phase 3, adjust threshold if needed.
 
-- **Context window management thresholds**: Research recommends hierarchical summarization but doesn't specify token budgets per agent or when to trigger summarization. Need to determine empirically during Phase 2-3 testing with various transcript sizes.
+**Mobile UX testing gap:** Research focused on desktop patterns. Consultants use iPads in client meetings (per project context), so mobile UX critical. Recommendation: Test on mobile viewport from Phase 1 onward. Touch-friendly buttons (44px minimum), native scrolling feel, file upload works on mobile.
 
-- **Cost optimization timing**: Research provides model pricing and optimization strategies (prompt caching, batch API, model tiering) but doesn't specify when to implement. Defer until Phase 5-6 after understanding actual usage patterns and costs.
-
-- **Vector database necessity**: Research mentions ChromaDB/Pinecone for RAG but Claude Opus 4.6's 1M token context may eliminate need for MVP. Validate during Phase 1: if transcripts + outputs fit in context window, defer vector DB to v2+.
-
-- **MCP integration depth**: Research shows MCP as 2026 standard but doesn't clarify when custom MCP servers are needed vs. direct tool definitions. Start with direct tool definitions (Phase 1-2), evaluate MCP for tool reuse in Phase 3-4.
-
-- **Solution architecture generation patterns**: Phase 6 feature needs research on how consultants structure technical recommendations. What components? What level of detail? What format? Research during Phase 6 planning.
-
-- **Client-specific priority extraction**: Research recommends extracting client priorities for ranking but doesn't provide extraction patterns. What signals indicate "quick wins prioritized" vs "strategic transformation"? Needs domain expert validation during Phase 2.
+**Real-time collaboration deferral:** Research flagged real-time collaboration as anti-feature (HIGH complexity, unclear need). However, if multiple consultants need to work on same conversation, architecture would need significant changes (WebSocket infrastructure, operational transform for conflict resolution, presence indicators). Recommendation: Validate single-user assumption with stakeholders before starting Phase 1.
 
 ## Sources
 
 ### Primary (HIGH confidence)
-- [Anthropic SDK TypeScript Documentation](https://context7.com/anthropics/anthropic-sdk-typescript/llms.txt) — Tool use, Zod integration, API patterns
-- [LangGraph Documentation](https://context7.com/langchain-ai/langgraph/llms.txt) — Multi-agent architectures, state management
-- [Vitest Documentation](https://context7.com/vitest-dev/vitest/llms.txt) — Testing framework features
-- [Anthropic's Multi-Agent Research System](https://www.anthropic.com/engineering/multi-agent-research-system) — Best practices for self-orchestrating agents
-- [Model Context Protocol Specification](https://modelcontextprotocol.io/specification/2025-11-25) — MCP standard for tool integration
-- [Anthropic Pricing](https://platform.claude.com/docs/en/about-claude/pricing) — Current model pricing and versions
+- Existing codebase architecture (coordinator.ts, specialists.ts, /api/pipeline route) — Validated orchestrator-workers pattern, SSE streaming infrastructure, checkpoint system, activity logging
+- Vercel AI SDK patterns from training data (January 2025) — `useChat` hook patterns, `streamText` API, tool execution, SSE streaming
+- Claude Code production experience (direct observation) — Chat UI patterns, message types, agent identity visibility, thinking indicators
+- Anthropic "Building Effective Agents" documentation — Orchestrator-workers pattern, tool orchestration, forced tool_choice for specialists
 
 ### Secondary (MEDIUM confidence)
-- [Google's Eight Essential Multi-Agent Design Patterns - InfoQ](https://www.infoq.com/news/2026/01/multi-agent-design-patterns/) — Architecture patterns
-- [Microsoft Azure AI Agent Orchestration Patterns](https://learn.microsoft.com/en-us/azure/architecture/ai-ml/guide/ai-agent-design-patterns) — Orchestration best practices
-- [Multi-agent systems set to dominate IT environments in 2026 - Techzine Global](https://www.techzine.eu/blogs/applications/138502/multi-agent-systems-set-to-dominate-it-environments-in-2026/) — Market trends
-- [Why Multi-Agent AI Fails: The 0.95^10 Problem](https://www.artiquare.com/why-multi-agent-ai-fails/) — Error cascade analysis
-- [The 2025 AI Agent Report: Why AI Pilots Fail in Production](https://composio.dev/blog/why-ai-agent-pilots-fail-2026-integration-roadmap) — Infrastructure pitfalls
-- [CrewAI vs LangGraph vs AutoGen - DataCamp](https://www.datacamp.com/tutorial/crewai-vs-langgraph-vs-autogen) — Framework comparison
-- [Best Vector Databases 2025](https://www.firecrawl.dev/blog/best-vector-databases-2025) — ChromaDB, Milvus, Qdrant comparison
-- [AI Use Case Evaluation Framework - Botscrew](https://botscrew.com/blog/ai-use-case-evaluation-framework/) — Evaluation frameworks
+- ChatGPT interface patterns (2022-2024) — Conversation persistence, message grouping, inline actions, error recovery
+- Cursor chat patterns (2024) — Agent transparency, checkpoint visibility, progressive disclosure
+- Supabase JSONB storage patterns — Message persistence as JSONB arrays, existing pipelines table schema
+- react-dropzone documentation (training data) — File upload patterns, drag-and-drop UX, validation strategies
 
 ### Tertiary (LOW confidence, needs validation)
-- Industry adoption statistics (40% enterprise applications, 1445% inquiry surge) — Gartner projections, validate against actual deployments
-- Transcript analysis time reduction (80%) — Marketing claims from AI tool vendors, validate with user testing
+- Specific version numbers (ai@4.x, @ai-sdk/anthropic@1.x) — From training data, unverified due to lack of web access
+- Conversation summarization threshold (20 messages) — Estimate based on typical conversation length, not domain-specific data
+- Context window costs ($3/M input tokens) — Claude Sonnet 4.5 pricing from training data, may have changed
+- File upload size limits (10MB) — Common web app default, not validated for transcript use case specifically
 
 ---
-*Research completed: 2026-02-09*
+*Research completed: 2026-02-11*
 *Ready for roadmap: yes*
