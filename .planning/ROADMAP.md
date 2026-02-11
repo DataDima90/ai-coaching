@@ -49,10 +49,11 @@ Plans:
   3. Client card shows milestone progress bar (all future-state for new client)
   4. Clicking card navigates to /clients/[id] route (empty placeholder for now)
   5. Dark theme applied across all views
-**Plans**: TBD
+**Plans**: 2 plans
 
 Plans:
-- [ ] TBD
+- [ ] 04-01-PLAN.md — Dark theme, client data model, Supabase migration, API routes
+- [ ] 04-02-PLAN.md — Dashboard UI, client cards, milestone progress, create dialog, routing
 
 #### Phase 5: Chat
 **Goal**: Pure chat interface with Vercel AI SDK integration and conversational coordinator
@@ -114,7 +115,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 | 1. Foundation & Single-Agent Validation | v1.0 | 2/2 | Complete | 2026-02-10 |
 | 2. Complete Agent Pipeline | v1.0 | 2/2 | Complete | 2026-02-11 |
 | 3. Self-Orchestration & Coordination | v1.0 | 1/1 | Complete | 2026-02-11 |
-| 4. Foundation | v2.0 | 0/TBD | Not started | - |
+| 4. Foundation | v2.0 | 0/2 | Planning complete | - |
 | 5. Chat | v2.0 | 0/TBD | Not started | - |
 | 6. Panel + Rich Rendering | v2.0 | 0/TBD | Not started | - |
 | 7. Agent-Driven Dashboard + File Upload + Polish | v2.0 | 0/TBD | Not started | - |
@@ -123,3 +124,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 *Roadmap created: 2026-02-09*
 *v1.0 archived: 2026-02-11*
 *v2.0 roadmap added: 2026-02-11*
+*Phase 4 planned: 2026-02-11*
