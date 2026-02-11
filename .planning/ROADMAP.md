@@ -66,10 +66,12 @@ Plans:
   4. Agent can dispatch extract_insights specialist when given a transcript
   5. Messages persist across page reloads
   6. Agent identity badges visible (coordinator purple, extractor blue, etc.)
-**Plans**: TBD
+**Plans**: 3 plans
 
 Plans:
-- [ ] TBD
+- [ ] 05-01-PLAN.md — Chat data model, Vercel AI SDK, conversational coordinator API route
+- [ ] 05-02-PLAN.md — Chat UI components (message list, input, badges, markdown, auto-scroll)
+- [ ] 05-03-PLAN.md — Page integration and end-to-end verification
 
 #### Phase 6: Panel + Rich Rendering
 **Goal**: Chat+panel layout with structured results display
@@ -116,7 +118,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 | 2. Complete Agent Pipeline | v1.0 | 2/2 | Complete | 2026-02-11 |
 | 3. Self-Orchestration & Coordination | v1.0 | 1/1 | Complete | 2026-02-11 |
 | 4. Foundation | v2.0 | 0/2 | Planning complete | - |
-| 5. Chat | v2.0 | 0/TBD | Not started | - |
+| 5. Chat | v2.0 | 0/3 | Planning complete | - |
 | 6. Panel + Rich Rendering | v2.0 | 0/TBD | Not started | - |
 | 7. Agent-Driven Dashboard + File Upload + Polish | v2.0 | 0/TBD | Not started | - |
 
@@ -125,3 +127,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 *v1.0 archived: 2026-02-11*
 *v2.0 roadmap added: 2026-02-11*
 *Phase 4 planned: 2026-02-11*
+*Phase 5 planned: 2026-02-11*
