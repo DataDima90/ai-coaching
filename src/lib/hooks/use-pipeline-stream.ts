@@ -2,28 +2,43 @@
 
 import { useState, useCallback } from 'react';
 import { ActivityLogEntry, SSEEvent } from '@/types/agent';
-import { PipelineResult, CompletedStages } from '@/types/pipeline';
+import { CompletedStages } from '@/types/pipeline';
+import { PipelineRecord } from '@/lib/db/pipelines';
+
+export interface AgentNotification {
+  id: string;
+  observation: string;
+  suggestion: string;
+  severity: 'info' | 'warning' | 'suggestion';
+  timestamp: string;
+}
 
 interface UsePipelineStreamReturn {
   activityLog: ActivityLogEntry[];
   isRunning: boolean;
   error: string | null;
-  result: PipelineResult | null;
+  isDone: boolean;
   completedStages: CompletedStages;
+  pipelineId: string | null;
+  notifications: AgentNotification[];
   startPipeline: (transcript: string, completedStages?: CompletedStages) => Promise<void>;
+  loadPipeline: (id: string) => Promise<void>;
   reset: () => void;
+  dismissNotification: (id: string) => void;
 }
 
 /**
  * Custom hook for consuming SSE stream from /api/pipeline.
- * Manages activity log, checkpoints, and final results.
+ * Manages activity log, checkpoints, pipeline ID, and final results.
  */
 export function usePipelineStream(): UsePipelineStreamReturn {
   const [activityLog, setActivityLog] = useState<ActivityLogEntry[]>([]);
   const [isRunning, setIsRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<PipelineResult | null>(null);
+  const [isDone, setIsDone] = useState(false);
   const [completedStages, setCompletedStages] = useState<CompletedStages>({});
+  const [pipelineId, setPipelineId] = useState<string | null>(null);
+  const [notifications, setNotifications] = useState<AgentNotification[]>([]);
 
   const startPipeline = useCallback(async (
     transcript: string,
@@ -32,7 +47,12 @@ export function usePipelineStream(): UsePipelineStreamReturn {
     setIsRunning(true);
     setError(null);
     setActivityLog([]);
-    setResult(null);
+    setIsDone(false);
+    setPipelineId(null);
+    setNotifications([]);
+    if (!checkpointStages) {
+      setCompletedStages({});
+    }
 
     try {
       const response = await fetch('/api/pipeline', {
@@ -80,18 +100,27 @@ export function usePipelineStream(): UsePipelineStreamReturn {
             const event: SSEEvent = JSON.parse(data);
 
             // Handle different event types
-            if ('id' in event && 'agent' in event && 'type' in event) {
+            if ('type' in event && event.type === 'pipeline_created') {
+              setPipelineId(event.pipelineId);
+            } else if ('type' in event && event.type === 'notification') {
+              setNotifications((prev) => [...prev, {
+                id: crypto.randomUUID(),
+                observation: event.observation,
+                suggestion: event.suggestion,
+                severity: event.severity,
+                timestamp: new Date().toISOString(),
+              }]);
+            } else if ('id' in event && 'agent' in event && 'type' in event) {
               // ActivityLogEntry
               setActivityLog((prev) => [...prev, event]);
             } else if ('type' in event) {
               if (event.type === 'checkpoint') {
                 setCompletedStages(event.completedStages);
               } else if (event.type === 'done') {
-                setResult(event.data);
-                setIsRunning(false);
+                setCompletedStages(event.data);
+                setIsDone(true);
               } else if (event.type === 'error') {
                 setError(event.message);
-                setIsRunning(false);
               }
             }
           } catch (parseError) {
@@ -102,25 +131,68 @@ export function usePipelineStream(): UsePipelineStreamReturn {
     } catch (err) {
       console.error('Pipeline stream error:', err);
       setError(err instanceof Error ? err.message : 'Unknown error');
+    } finally {
       setIsRunning(false);
     }
+  }, []);
+
+  const loadPipeline = useCallback(async (id: string) => {
+    try {
+      const response = await fetch(`/api/pipelines/${id}`);
+      if (!response.ok) {
+        throw new Error('Failed to load pipeline');
+      }
+
+      const { pipeline, activityLog: log } = await response.json() as {
+        pipeline: PipelineRecord;
+        activityLog: ActivityLogEntry[];
+      };
+
+      setPipelineId(pipeline.id);
+      setActivityLog(log);
+      setError(pipeline.error ?? null);
+
+      // Build CompletedStages from pipeline record
+      const stages: CompletedStages = {};
+      if (pipeline.extraction) stages.extraction = pipeline.extraction;
+      if (pipeline.use_cases) stages.useCases = pipeline.use_cases;
+      if (pipeline.evaluated_use_cases) stages.evaluatedUseCases = pipeline.evaluated_use_cases;
+      if (pipeline.ranking) stages.ranking = pipeline.ranking;
+      setCompletedStages(stages);
+
+      // Mark as done if required stages (extraction + generation) are present
+      setIsDone(!!(pipeline.extraction && pipeline.use_cases));
+    } catch (err) {
+      console.error('Load pipeline error:', err);
+      setError(err instanceof Error ? err.message : 'Failed to load pipeline');
+    }
+  }, []);
+
+  const dismissNotification = useCallback((id: string) => {
+    setNotifications((prev) => prev.filter((n) => n.id !== id));
   }, []);
 
   const reset = useCallback(() => {
     setActivityLog([]);
     setIsRunning(false);
     setError(null);
-    setResult(null);
+    setIsDone(false);
     setCompletedStages({});
+    setPipelineId(null);
+    setNotifications([]);
   }, []);
 
   return {
     activityLog,
     isRunning,
     error,
-    result,
+    isDone,
     completedStages,
+    pipelineId,
+    notifications,
     startPipeline,
+    loadPipeline,
     reset,
+    dismissNotification,
   };
 }

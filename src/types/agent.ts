@@ -32,7 +32,12 @@ export interface CoordinatorState {
 
 // SSE event types sent to client
 export type SSEEvent =
+  | { type: 'pipeline_created'; pipelineId: string }
   | ActivityLogEntry
   | { type: 'checkpoint'; completedStages: import('./pipeline').CompletedStages }
-  | { type: 'done'; data: import('./pipeline').PipelineResult }
-  | { type: 'error'; message: string };
+  | { type: 'done'; data: import('./pipeline').CompletedStages }
+  | { type: 'error'; message: string }
+  | { type: 'notification'; observation: string; suggestion: string; severity: 'info' | 'warning' | 'suggestion' }
+  | { type: 'stage_updated'; stage: string; data: unknown }
+  | { type: 'cascade_started'; stages: string[] }
+  | { type: 'cascade_completed' };

@@ -76,7 +76,7 @@ export const UseCaseEvaluationSchema = z.object({
 });
 
 export const EvaluationResultSchema = z.object({
-  evaluations: z.array(UseCaseEvaluationSchema),
+  evaluations: z.array(UseCaseEvaluationSchema).min(1, 'At least one evaluation is required'),
 });
 
 // --- Phase 2: Ranking ---
@@ -86,7 +86,7 @@ export const RankedUseCaseResultSchema = z.object({
   useCaseId: z.string().min(1),
   isTopFive: z.boolean(),
   rankingRationale: z.string().min(1),
-  compositeScore: z.number(),
+  compositeScore: z.number().min(0),
 });
 
 export const RankingResultSchema = z.object({
@@ -94,8 +94,48 @@ export const RankingResultSchema = z.object({
   methodology: z.string().min(1),
   clientPriorities: z.array(z.string()),
   scoringBreakdown: z.object({
-    feasibilityWeight: z.number(),
-    businessImpactWeight: z.number(),
-    technicalComplexityWeight: z.number(),
+    feasibilityWeight: z.number().min(0),
+    businessImpactWeight: z.number().min(0),
+    technicalComplexityWeight: z.number().min(0),
   }),
 });
+
+// --- Checkpoint validation for resume/retry requests ---
+
+const UseCaseObjectSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  description: z.string(),
+  problemStatement: z.string(),
+  aiApproach: z.string(),
+  expectedBenefit: z.string(),
+  sourcePainPoints: z.array(z.string()),
+  sourceProcesses: z.array(z.string()),
+  sourceOpportunities: z.array(z.string()),
+});
+
+export const CompletedStagesSchema = z.object({
+  extraction: ExtractionResultSchema.optional(),
+  useCases: z.array(UseCaseObjectSchema).optional(),
+  evaluatedUseCases: z.array(z.object({
+    useCase: UseCaseObjectSchema,
+    evaluation: UseCaseEvaluationSchema,
+  })).optional(),
+  ranking: z.object({
+    rankedUseCases: z.array(z.object({
+      rank: z.number(),
+      useCase: UseCaseObjectSchema,
+      evaluation: UseCaseEvaluationSchema,
+      isTopFive: z.boolean(),
+      rankingRationale: z.string(),
+      compositeScore: z.number(),
+    })),
+    methodology: z.string(),
+    clientPriorities: z.array(z.string()),
+    scoringBreakdown: z.object({
+      feasibilityWeight: z.number().min(0),
+      businessImpactWeight: z.number().min(0),
+      technicalComplexityWeight: z.number().min(0),
+    }),
+  }).optional(),
+}).optional();

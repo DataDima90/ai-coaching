@@ -1,10 +1,10 @@
 import { NextRequest } from 'next/server';
-import { TranscriptInputSchema } from '@/lib/schemas';
+import { TranscriptInputSchema, CompletedStagesSchema } from '@/lib/schemas';
 import { runCoordinatorLoop } from '@/lib/agents/coordinator';
-import { CompletedStages } from '@/types/pipeline';
+import { createPipeline } from '@/lib/db/pipelines';
 
 export const dynamic = 'force-dynamic';
-export const maxDuration = 300;
+export const maxDuration = 900;
 
 /**
  * SSE Route Handler for Phase 3 coordinator-based pipeline.
@@ -14,42 +14,74 @@ export async function POST(request: NextRequest) {
   try {
     // Parse request body
     const body = await request.json();
-    const { transcript, completedStages } = body as {
-      transcript: string;
-      completedStages?: CompletedStages;
-    };
 
     // Validate transcript
-    const validation = TranscriptInputSchema.safeParse({ transcript });
-    if (!validation.success) {
+    const transcriptValidation = TranscriptInputSchema.safeParse({ transcript: body.transcript });
+    if (!transcriptValidation.success) {
       return Response.json(
         {
           error: 'Invalid transcript',
-          details: validation.error.flatten().fieldErrors,
+          details: transcriptValidation.error.flatten().fieldErrors,
         },
         { status: 400 }
       );
     }
 
-    const validTranscript = validation.data.transcript;
+    // Validate completedStages if provided
+    const stagesValidation = CompletedStagesSchema.safeParse(body.completedStages);
+    if (!stagesValidation.success) {
+      return Response.json(
+        {
+          error: 'Invalid checkpoint data',
+          details: stagesValidation.error.flatten().fieldErrors,
+        },
+        { status: 400 }
+      );
+    }
+
+    const validTranscript = transcriptValidation.data.transcript;
+    const validCompletedStages = stagesValidation.data;
+
+    // Use request signal for client disconnect detection
+    const signal = request.signal;
+
+    // Create pipeline record in Supabase
+    const pipelineId = await createPipeline(validTranscript);
 
     // Create SSE stream
     const stream = new ReadableStream({
       async start(controller) {
         const encoder = new TextEncoder();
 
+        // Emit pipeline ID as first event
+        const idEvent = `data: ${JSON.stringify({ type: 'pipeline_created', pipelineId })}\n\n`;
+        controller.enqueue(encoder.encode(idEvent));
+
         try {
           // Run coordinator loop and stream events
           for await (const event of runCoordinatorLoop(
             validTranscript,
-            completedStages
+            validCompletedStages,
+            signal,
+            pipelineId
           )) {
+            // Stop streaming if client disconnected
+            if (signal.aborted) {
+              controller.close();
+              return;
+            }
+
             const data = `data: ${JSON.stringify(event)}\n\n`;
             controller.enqueue(encoder.encode(data));
           }
 
           controller.close();
         } catch (error) {
+          // Don't log abort errors
+          if (signal.aborted) {
+            controller.close();
+            return;
+          }
           console.error('SSE stream error:', error);
           const errorEvent = {
             type: 'error',

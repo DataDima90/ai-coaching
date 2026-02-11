@@ -9,6 +9,7 @@ import {
   EvaluatedUseCase,
   RankedUseCase,
 } from '@/types/pipeline';
+import { updatePipelineStage } from '@/lib/db/pipelines';
 
 interface SpecialistResult {
   success: boolean;
@@ -24,13 +25,15 @@ interface SpecialistResult {
 export async function executeSpecialist(
   toolName: string,
   toolInput: Record<string, unknown>,
-  state: CoordinatorState
+  state: CoordinatorState,
+  pipelineId?: string
 ): Promise<SpecialistResult> {
   try {
     switch (toolName) {
       case 'extract_insights': {
         const extraction = await runExtraction(state.transcript);
         state.extraction = extraction;
+        if (pipelineId) await updatePipelineStage(pipelineId, 'extraction', extraction);
 
         const summary = `Extracted ${extraction.painPoints.length} pain points, ${extraction.processes.length} processes, ${extraction.opportunities.length} opportunities. Summary: ${extraction.summary}`;
         return { success: true, summary };
@@ -55,6 +58,7 @@ export async function executeSpecialist(
         }
 
         state.useCases = result.data;
+        if (pipelineId) await updatePipelineStage(pipelineId, 'use_cases', result.data);
         const painPointsCovered = new Set(
           result.data.flatMap((uc) => uc.sourcePainPoints)
         ).size;
@@ -89,31 +93,41 @@ export async function executeSpecialist(
 
         // Join logic: build EvaluatedUseCase[] from UseCase + UseCaseEvaluation
         const evaluations = result.data;
-        state.evaluatedUseCases = state.useCases.map((uc) => ({
-          useCase: uc,
-          evaluation:
-            evaluations.find((e) => e.useCaseId === uc.id) ??
-            ({
-              useCaseId: uc.id,
-              feasibility: {
-                score: 5,
-                confidence: 'low' as const,
-                rationale: 'Not evaluated',
-              },
-              businessImpact: {
-                score: 5,
-                confidence: 'low' as const,
-                rationale: 'Not evaluated',
-              },
-              technicalComplexity: {
-                score: 5,
-                confidence: 'low' as const,
-                rationale: 'Not evaluated',
-              },
-              openQuestions: ['Evaluation data missing'],
-              risks: ['Evaluation data missing'],
-            } as any),
-        }));
+        const missingEvals: string[] = [];
+        const notEvaluatedPlaceholder = (ucId: string) => ({
+          useCaseId: ucId,
+          feasibility: { score: 5, confidence: 'low' as const, rationale: 'Not evaluated — ID mismatch between generation and evaluation stages' },
+          businessImpact: { score: 5, confidence: 'low' as const, rationale: 'Not evaluated — ID mismatch between generation and evaluation stages' },
+          technicalComplexity: { score: 5, confidence: 'low' as const, rationale: 'Not evaluated — ID mismatch between generation and evaluation stages' },
+          openQuestions: ['Use case was not matched to an evaluation — manual review required'],
+          risks: ['Evaluation data missing due to ID mismatch'],
+        });
+
+        state.evaluatedUseCases = state.useCases.map((uc) => {
+          const evaluation = evaluations.find((e) => e.useCaseId === uc.id);
+          if (!evaluation) {
+            missingEvals.push(uc.id);
+          }
+          return {
+            useCase: uc,
+            evaluation: evaluation ?? notEvaluatedPlaceholder(uc.id),
+          };
+        });
+
+        // Fail the stage if more than half the evaluations are mismatched
+        if (missingEvals.length > state.useCases.length / 2) {
+          state.evaluatedUseCases = undefined;
+          return {
+            success: false,
+            summary: '',
+            error: `Evaluation ID mismatch too severe: ${missingEvals.length}/${state.useCases.length} use cases had no matching evaluation. IDs: ${missingEvals.join(', ')}`,
+          };
+        }
+        if (missingEvals.length > 0) {
+          console.warn(`Evaluation ID mismatch for use cases: ${missingEvals.join(', ')}. Used neutral placeholder.`);
+        }
+
+        if (pipelineId) await updatePipelineStage(pipelineId, 'evaluated_use_cases', state.evaluatedUseCases);
 
         const avgFeasibility =
           evaluations.reduce((sum, e) => sum + e.feasibility.score, 0) /
@@ -122,9 +136,13 @@ export async function executeSpecialist(
           evaluations.reduce((sum, e) => sum + e.businessImpact.score, 0) /
           evaluations.length;
 
+        const mismatchNote = missingEvals.length > 0
+          ? ` (${missingEvals.length} ID mismatches — used placeholder evaluations)`
+          : '';
+
         return {
           success: true,
-          summary: `Evaluated ${evaluations.length} use cases. Avg feasibility: ${avgFeasibility.toFixed(1)}, avg impact: ${avgImpact.toFixed(1)}`,
+          summary: `Evaluated ${evaluations.length} use cases. Avg feasibility: ${avgFeasibility.toFixed(1)}, avg impact: ${avgImpact.toFixed(1)}${mismatchNote}`,
         };
       }
 
@@ -153,21 +171,41 @@ export async function executeSpecialist(
         const rawRanking = result.data;
 
         // Join logic: build RankedUseCase[] with full UseCase + Evaluation + Ranking info
-        const rankedUseCases: RankedUseCase[] = rawRanking.rankedUseCases.map(
-          (ranked) => {
+        const droppedIds: string[] = [];
+        const rankedUseCases: RankedUseCase[] = rawRanking.rankedUseCases
+          .map((ranked) => {
             const euc = state.evaluatedUseCases!.find(
               (e) => e.useCase.id === ranked.useCaseId
             );
+            if (!euc) {
+              droppedIds.push(ranked.useCaseId);
+              return null;
+            }
             return {
               rank: ranked.rank,
-              useCase: euc?.useCase ?? state.useCases![0],
-              evaluation: euc?.evaluation ?? state.evaluatedUseCases![0].evaluation,
+              useCase: euc.useCase,
+              evaluation: euc.evaluation,
               isTopFive: ranked.isTopFive,
               rankingRationale: ranked.rankingRationale,
               compositeScore: ranked.compositeScore,
             };
-          }
-        );
+          })
+          .filter((uc): uc is RankedUseCase => uc !== null);
+
+        // Fail if too many use cases were dropped due to ID mismatches
+        if (droppedIds.length > rawRanking.rankedUseCases.length / 2) {
+          return {
+            success: false,
+            summary: '',
+            error: `Ranking ID mismatch too severe: ${droppedIds.length}/${rawRanking.rankedUseCases.length} ranked entries had no matching evaluated use case. IDs: ${droppedIds.join(', ')}`,
+          };
+        }
+        if (droppedIds.length > 0) {
+          console.warn(`Ranking references unknown use case IDs: ${droppedIds.join(', ')}. Dropped from results.`);
+        }
+
+        // Re-number ranks to be contiguous after drops
+        rankedUseCases.forEach((uc, idx) => { uc.rank = idx + 1; });
 
         state.ranking = {
           rankedUseCases,
@@ -175,15 +213,20 @@ export async function executeSpecialist(
           clientPriorities: rawRanking.clientPriorities,
           scoringBreakdown: rawRanking.scoringBreakdown,
         };
+        if (pipelineId) await updatePipelineStage(pipelineId, 'ranking', state.ranking);
 
         const topFive = rankedUseCases
           .filter((uc) => uc.isTopFive)
           .map((uc) => uc.useCase.title)
           .join(', ');
 
+        const dropNote = droppedIds.length > 0
+          ? ` (${droppedIds.length} entries dropped due to ID mismatches)`
+          : '';
+
         return {
           success: true,
-          summary: `Ranked ${rankedUseCases.length} use cases. Top 5: ${topFive}`,
+          summary: `Ranked ${rankedUseCases.length} use cases${dropNote}. Top 5: ${topFive}`,
         };
       }
 
