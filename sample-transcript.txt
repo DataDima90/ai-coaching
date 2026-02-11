@@ -1,0 +1,25 @@
+Interview Transcript - Digital Consulting Project
+
+Interviewer: Können Sie mir beschreiben, wie Ihr aktueller Prozess für Projektanfragen aussieht?
+
+Kunde: Ja, also momentan ist das ein ziemlich manueller Prozess. Wenn ein Kunde eine Anfrage stellt, kommt die per E-Mail rein. Dann muss jemand diese E-Mail lesen, die wichtigsten Informationen herausschreiben, und das in ein Excel-Sheet eintragen. Das dauert oft 30-45 Minuten pro Anfrage.
+
+Interviewer: Wie viele Anfragen bekommen Sie pro Woche?
+
+Kunde: Wir bekommen etwa 50-60 Anfragen pro Woche. Das bedeutet, jemand aus unserem Team verbringt fast die Hälfte seiner Woche nur damit, E-Mails zu verarbeiten. Das ist wirklich frustrierend, weil wir diese Zeit viel besser nutzen könnten.
+
+Interviewer: Was passiert nach der Erfassung im Excel-Sheet?
+
+Kunde: Dann muss das Team die Anfragen priorisieren. Wir haben verschiedene Kriterien - Dringlichkeit, Projektgröße, strategische Wichtigkeit. Aber das Problem ist, dass diese Kriterien nicht immer klar sind. Oft entscheiden wir nach Bauchgefühl, und manchmal übersehen wir wichtige Anfragen.
+
+Interviewer: Welche anderen Herausforderungen sehen Sie in diesem Prozess?
+
+Kunde: Ein großes Problem ist, dass wir keine zentrale Übersicht haben. Die Daten sind über verschiedene Excel-Dateien verteilt, und manchmal arbeiten Kollegen mit veralteten Versionen. Das führt zu Doppelarbeit und Missverständnissen. Außerdem gehen wichtige Informationen verloren, wenn jemand eine Anfrage nur grob zusammenfasst.
+
+Interviewer: Wie würden Sie sich einen idealen Prozess vorstellen?
+
+Kunde: Ideal wäre, wenn die eingehenden Anfragen automatisch erfasst und kategorisiert würden. Wenn das System die wichtigsten Informationen extrahieren könnte - wie Projektart, Budget, Zeitrahmen - das würde uns enorm helfen. Und eine zentrale Datenbank, wo alle Anfragen gespeichert sind und jeder darauf zugreifen kann.
+
+Interviewer: Gibt es weitere Bereiche, wo Sie Verbesserungspotenzial sehen?
+
+Kunde: Ja, die Kommunikation mit den Kunden. Aktuell müssen wir manuell E-Mails schreiben, um Rückfragen zu stellen oder den Status zu kommunizieren. Das kostet auch viel Zeit. Automatische Status-Updates oder vorausgefüllte Antwort-Templates wären fantastisch.

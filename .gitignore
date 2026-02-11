@@ -1,13 +1,15 @@
-# Auto Claude data directory
+# Claude Code
+.claude/
 .auto-claude/
-
-# Auto Claude generated files
 .auto-claude-security.json
 .auto-claude-status
 .claude_settings.json
 .worktrees/
 .security-key
 logs/security/
+
+# IDE
+.vscode/
 
 # Dependencies
 node_modules
