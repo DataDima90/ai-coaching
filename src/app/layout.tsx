@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "AI Use Case Generator",
-  description: "Extract AI use cases from interview transcripts",
+  title: "AI Consultant Workspace",
+  description: "AI-powered consulting workspace for use case generation",
 };
 
 export default function RootLayout({
