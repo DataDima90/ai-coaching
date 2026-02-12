@@ -85,10 +85,12 @@ Plans:
   5. Panel scrolls independently from chat
   6. Agent references earlier results in conversation
   7. Agent suggests next steps after analysis completes
-**Plans**: TBD
+**Plans**: 3 plans
 
 Plans:
-- [ ] TBD
+- [ ] 06-01-PLAN.md — Results persistence, full specialist tools in coordinator, CORD-02/CORD-04 prompt
+- [ ] 06-02-PLAN.md — Chat+panel layout, results panel with tabs, dark-theme adapted components
+- [ ] 06-03-PLAN.md — End-to-end verification checkpoint
 
 #### Phase 7: Agent-Driven Dashboard + File Upload + Polish
 **Goal**: Agent-native interactions with file upload, agent status, and full persistence
@@ -119,7 +121,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 | 3. Self-Orchestration & Coordination | v1.0 | 1/1 | Complete | 2026-02-11 |
 | 4. Foundation | v2.0 | 2/2 | Complete | 2026-02-11 |
 | 5. Chat | v2.0 | 0/3 | Planning complete | - |
-| 6. Panel + Rich Rendering | v2.0 | 0/TBD | Not started | - |
+| 6. Panel + Rich Rendering | v2.0 | 0/3 | Planning complete | - |
 | 7. Agent-Driven Dashboard + File Upload + Polish | v2.0 | 0/TBD | Not started | - |
 
 ---
@@ -129,3 +131,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 *Phase 4 planned: 2026-02-11*
 *Phase 5 planned: 2026-02-11*
 *Phase 4 executed: 2026-02-11*
+*Phase 6 planned: 2026-02-12*
