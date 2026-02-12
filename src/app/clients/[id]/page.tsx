@@ -1,5 +1,5 @@
 import { getClient } from '@/lib/db/clients';
-import { ChatView } from '@/components/chat-view';
+import { ChatPanelLayout } from '@/components/chat-panel-layout';
 import Link from 'next/link';
 
 export default async function ClientPage({ params }: { params: Promise<{ id: string }> }) {
@@ -18,5 +18,11 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
     );
   }
 
-  return <ChatView clientId={client.id} clientName={client.name} />;
+  return (
+    <ChatPanelLayout
+      clientId={client.id}
+      clientName={client.name}
+      clientIndustry={client.industry}
+    />
+  );
 }

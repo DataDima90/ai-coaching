@@ -5,7 +5,7 @@ import { useChat } from '@ai-sdk/react';
 import { TextStreamChatTransport } from 'ai';
 import type { UIMessage } from 'ai';
 import { ChatMessage } from '@/components/chat-message';
-import { ChatInput } from '@/components/chat-input';
+import { ChatInput, FileAttachment } from '@/components/chat-input';
 import { ChatMessage as ChatMessageType } from '@/types/chat';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
@@ -13,9 +13,10 @@ import { ArrowLeft } from 'lucide-react';
 interface ChatViewProps {
   clientId: string;
   clientName: string;
+  hideHeader?: boolean;
 }
 
-export function ChatView({ clientId, clientName }: ChatViewProps) {
+export function ChatView({ clientId, clientName, hideHeader }: ChatViewProps) {
   const [isLoadingHistory, setIsLoadingHistory] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -72,8 +73,14 @@ export function ChatView({ clientId, clientName }: ChatViewProps) {
     }
   }, [messages]);
 
-  const handleSend = (content: string) => {
-    sendMessage({ text: content });
+  const handleSend = (content: string, attachment?: FileAttachment) => {
+    if (attachment) {
+      // Combine optional message with attachment content
+      const prefix = content ? `${content}\n\n` : 'Bitte analysiere folgendes Transkript:\n\n';
+      sendMessage({ text: `${prefix}---\n${attachment.name}\n---\n${attachment.content}` });
+    } else {
+      sendMessage({ text: content });
+    }
   };
 
   // Check if we should show typing indicator
@@ -93,15 +100,17 @@ export function ChatView({ clientId, clientName }: ChatViewProps) {
   return (
     <div className="flex flex-col h-screen">
       {/* Header */}
-      <header className="border-b border-border px-6 py-4 flex items-center">
-        <Link href="/" className="text-muted-foreground hover:text-foreground mr-4">
-          <ArrowLeft size={20} />
-        </Link>
-        <div>
-          <h1 className="text-lg font-semibold">{clientName}</h1>
-          <p className="text-xs text-muted-foreground">AI Consultant Chat</p>
-        </div>
-      </header>
+      {!hideHeader && (
+        <header className="border-b border-border px-6 py-4 flex items-center">
+          <Link href="/" className="text-muted-foreground hover:text-foreground mr-4">
+            <ArrowLeft size={20} />
+          </Link>
+          <div>
+            <h1 className="text-lg font-semibold">{clientName}</h1>
+            <p className="text-xs text-muted-foreground">AI Consultant Chat</p>
+          </div>
+        </header>
+      )}
 
       {/* Messages area */}
       <div className="flex-1 overflow-y-auto">
