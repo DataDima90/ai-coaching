@@ -56,12 +56,52 @@ export async function POST(request: Request) {
       }
     }
 
+    // Load existing pipeline results to give coordinator context about this client
+    const existingResults = await loadPipelineResults(clientId);
+    let systemPrompt = CONVERSATIONAL_SYSTEM_PROMPT;
+
+    if (existingResults) {
+      const contextParts: string[] = ['\n\n**Bereits vorhandene Analyse-Ergebnisse fuer diesen Kunden:**\n'];
+
+      if (existingResults.extraction) {
+        const ext = existingResults.extraction;
+        contextParts.push(`### Extraktion (abgeschlossen)`);
+        contextParts.push(`- **Zusammenfassung**: ${ext.summary}`);
+        contextParts.push(`- **${ext.painPoints.length} Pain Points**: ${ext.painPoints.map(p => p.title).join(', ')}`);
+        contextParts.push(`- **${ext.processes.length} Prozesse**: ${ext.processes.map(p => p.name).join(', ')}`);
+        contextParts.push(`- **${ext.opportunities.length} Opportunities**: ${ext.opportunities.map(o => o.title).join(', ')}`);
+      }
+
+      if (existingResults.use_cases) {
+        contextParts.push(`\n### Use Cases (${existingResults.use_cases.length} generiert)`);
+        contextParts.push(existingResults.use_cases.map((uc, i) => `${i + 1}. **${uc.title}**: ${uc.description?.slice(0, 100)}...`).join('\n'));
+      }
+
+      if (existingResults.evaluated_use_cases) {
+        contextParts.push(`\n### Evaluation (${existingResults.evaluated_use_cases.length} bewertet)`);
+      }
+
+      if (existingResults.ranking) {
+        const ranking = existingResults.ranking as { rankedUseCases?: RankedUseCase[] };
+        if (ranking.rankedUseCases) {
+          const topFive = ranking.rankedUseCases.filter(r => r.isTopFive);
+          contextParts.push(`\n### Ranking (Top 5)`);
+          contextParts.push(topFive.map(r => `${r.rank}. **${r.useCase.title}** (Score: ${r.compositeScore})`).join('\n'));
+        }
+      }
+
+      if (contextParts.length > 1) {
+        systemPrompt += contextParts.join('\n');
+        systemPrompt += '\n\nNutze diese Daten um Fragen des Nutzers zu beantworten. Beziehe dich auf konkrete Ergebnisse.';
+      }
+    }
+
     // Convert UIMessage[] (from TextStreamChatTransport) to ModelMessage[] (for streamText)
     const modelMessages = await convertToModelMessages(messages);
 
     const result = streamText({
       model: anthropic(CLAUDE_MODEL),
-      system: CONVERSATIONAL_SYSTEM_PROMPT,
+      system: systemPrompt,
       messages: modelMessages,
       tools: {
         extract_insights: {

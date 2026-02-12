@@ -73,8 +73,8 @@ export function ChatPanelLayout({ clientId, clientName, clientIndustry }: ChatPa
 
       {/* Split Layout: Chat + Panel */}
       <div className="flex flex-1 overflow-hidden">
-        {/* Left: Chat */}
-        <div className="flex-1 min-w-0 border-r border-border">
+        {/* Left: Chat (30%) */}
+        <div className="w-[30%] min-w-0 border-r border-border">
           <ChatView
             clientId={clientId}
             clientName={clientName}
@@ -82,8 +82,8 @@ export function ChatPanelLayout({ clientId, clientName, clientIndustry }: ChatPa
           />
         </div>
 
-        {/* Right: Results Panel */}
-        <div className="w-[440px] shrink-0 overflow-hidden">
+        {/* Right: Results Panel (70%) */}
+        <div className="flex-1 min-w-0 overflow-hidden">
           <ResultsPanel
             extraction={extraction}
             rankedUseCases={rankedUseCases}

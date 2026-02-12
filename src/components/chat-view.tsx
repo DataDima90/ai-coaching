@@ -28,7 +28,7 @@ export function ChatView({ clientId, clientName, hideHeader }: ChatViewProps) {
     [clientId]
   );
 
-  const { messages, status, error, sendMessage, setMessages } = useChat({
+  const { messages, status, error, sendMessage, setMessages, stop } = useChat({
     id: clientId,
     transport,
   });
@@ -71,11 +71,10 @@ export function ChatView({ clientId, clientName, hideHeader }: ChatViewProps) {
     if (scrollRef.current) {
       scrollRef.current.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [messages]);
+  }, [messages, status]);
 
   const handleSend = (content: string, attachment?: FileAttachment) => {
     if (attachment) {
-      // Combine optional message with attachment content
       const prefix = content ? `${content}\n\n` : 'Bitte analysiere folgendes Transkript:\n\n';
       sendMessage({ text: `${prefix}---\n${attachment.name}\n---\n${attachment.content}` });
     } else {
@@ -83,10 +82,15 @@ export function ChatView({ clientId, clientName, hideHeader }: ChatViewProps) {
     }
   };
 
-  // Check if we should show typing indicator
-  // Show when loading (submitted/streaming status) AND last message is from user
   const isLoading = status === 'submitted' || status === 'streaming';
-  const showTypingIndicator = isLoading && messages.length > 0 && messages[messages.length - 1].role === 'user';
+
+  // Show typing indicator when agent is working but hasn't produced text yet
+  // This covers: initial response, between tool calls, during tool execution
+  const lastMessage = messages.length > 0 ? messages[messages.length - 1] : null;
+  const lastMessageHasContent = lastMessage?.parts?.some(
+    (p) => (p.type === 'text' && p.text.trim()) || p.type === 'tool-invocation'
+  );
+  const showTypingIndicator = isLoading && (!lastMessage || lastMessage.role === 'user' || !lastMessageHasContent);
 
   // Parse error message for user-friendly display
   const errorMessage = error
@@ -98,7 +102,7 @@ export function ChatView({ clientId, clientName, hideHeader }: ChatViewProps) {
     : null;
 
   return (
-    <div className="flex flex-col h-screen">
+    <div className="flex flex-col h-full">
       {/* Header */}
       {!hideHeader && (
         <header className="border-b border-border px-6 py-4 flex items-center">
@@ -117,39 +121,28 @@ export function ChatView({ clientId, clientName, hideHeader }: ChatViewProps) {
         <div className="max-w-3xl mx-auto px-4 py-6">
           {isLoadingHistory ? (
             <div className="flex items-center justify-center h-64">
-              <div className="text-muted-foreground">Loading conversation...</div>
+              <div className="text-muted-foreground">Konversation wird geladen...</div>
             </div>
           ) : messages.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-64 text-center">
-              <h2 className="text-xl font-semibold mb-2">Start a conversation with the AI Coordinator</h2>
+              <h2 className="text-xl font-semibold mb-2">Starte eine Konversation mit dem AI Coordinator</h2>
               <p className="text-muted-foreground max-w-md">
-                Ask questions about AI strategy, or paste an interview transcript for analysis.
+                Stelle Fragen zur AI-Strategie oder fuege ein Interview-Transkript zur Analyse ein.
               </p>
             </div>
           ) : (
             <div className="space-y-4">
-              {messages.map((message) => {
-                // Extract text content from UIMessage parts
-                const content = message.parts?.map((part) => {
-                  if (part.type === 'text') return part.text;
-                  return '';
-                }).filter(Boolean).join('\n') || '';
-
-                return (
-                  <ChatMessage
-                    key={message.id}
-                    message={{
-                      id: message.id,
-                      role: message.role as 'user' | 'assistant',
-                      content,
-                    }}
-                    agentIdentity="coordinator"
-                  />
-                );
-              })}
+              {messages.map((message) => (
+                <ChatMessage
+                  key={message.id}
+                  message={message}
+                  agentIdentity="coordinator"
+                  isStreaming={isLoading && message.id === lastMessage?.id}
+                />
+              ))}
               {showTypingIndicator && (
                 <ChatMessage
-                  message={{ id: 'typing', role: 'assistant', content: '' }}
+                  message={{ id: 'typing', role: 'assistant', parts: [{ type: 'text' as const, text: '' }] }}
                   agentIdentity="coordinator"
                   isStreaming={true}
                 />
@@ -170,7 +163,7 @@ export function ChatView({ clientId, clientName, hideHeader }: ChatViewProps) {
       {/* Input area */}
       <div className="border-t border-border px-4 py-4">
         <div className="max-w-3xl mx-auto">
-          <ChatInput onSend={handleSend} isLoading={isLoading} />
+          <ChatInput onSend={handleSend} isLoading={isLoading} onStop={stop} />
         </div>
       </div>
     </div>

@@ -3,7 +3,6 @@
 import { ExtractionResult } from '@/types/insights';
 import { RankedUseCase } from '@/types/pipeline';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { UseCaseCard } from '@/components/use-case-card';
 import { InsightDisplay } from '@/components/insight-display';
 import { Check, Circle } from 'lucide-react';
@@ -52,8 +51,8 @@ export function ResultsPanel({ extraction, rankedUseCases, pipelineProgress }: R
         </div>
       </div>
 
-      <Tabs defaultValue="use-cases" className="flex flex-col flex-1">
-        <TabsList className="grid grid-cols-2 w-full">
+      <Tabs defaultValue="use-cases" className="flex flex-col flex-1 min-h-0">
+        <TabsList className="grid grid-cols-2 w-full shrink-0">
           <TabsTrigger value="use-cases">
             Use Cases {useCaseCount > 0 && `(${useCaseCount})`}
           </TabsTrigger>
@@ -62,48 +61,44 @@ export function ResultsPanel({ extraction, rankedUseCases, pipelineProgress }: R
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="use-cases" className="flex-1 mt-4">
-          <ScrollArea className="h-full">
-            <div className="px-4 pb-4">
-              {rankedUseCases && rankedUseCases.length > 0 ? (
-                <div className="space-y-4">
-                  {rankedUseCases.map((rankedUseCase) => (
-                    <UseCaseCard
-                      key={rankedUseCase.useCase.id}
-                      useCase={rankedUseCase.useCase}
-                      rank={rankedUseCase.rank}
-                      isTopFive={rankedUseCase.isTopFive}
-                      compositeScore={rankedUseCase.compositeScore}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <div className="flex items-center justify-center h-64 text-center px-4">
-                  <p className="text-muted-foreground">
-                    {pipelineProgress.extraction
-                      ? 'Extraction complete. Use cases will appear after generation.'
-                      : 'No use cases generated yet. Share an interview transcript in the chat to start analysis.'}
-                  </p>
-                </div>
-              )}
-            </div>
-          </ScrollArea>
+        <TabsContent value="use-cases" className="flex-1 min-h-0 mt-0 overflow-y-auto">
+          <div className="px-4 py-4">
+            {rankedUseCases && rankedUseCases.length > 0 ? (
+              <div className="space-y-4">
+                {rankedUseCases.map((rankedUseCase) => (
+                  <UseCaseCard
+                    key={rankedUseCase.useCase.id}
+                    useCase={rankedUseCase.useCase}
+                    rank={rankedUseCase.rank}
+                    isTopFive={rankedUseCase.isTopFive}
+                    compositeScore={rankedUseCase.compositeScore}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="flex items-center justify-center h-64 text-center px-4">
+                <p className="text-muted-foreground">
+                  {pipelineProgress.extraction
+                    ? 'Extraktion abgeschlossen. Use Cases erscheinen nach der Generierung.'
+                    : 'Noch keine Use Cases generiert. Teile ein Interview-Transkript im Chat, um die Analyse zu starten.'}
+                </p>
+              </div>
+            )}
+          </div>
         </TabsContent>
 
-        <TabsContent value="insights" className="flex-1 mt-4">
-          <ScrollArea className="h-full">
-            <div className="px-4 pb-4">
-              {extraction ? (
-                <InsightDisplay data={extraction} />
-              ) : (
-                <div className="flex items-center justify-center h-64 text-center px-4">
-                  <p className="text-muted-foreground">
-                    No insights extracted yet. Share an interview transcript in the chat to start analysis.
-                  </p>
-                </div>
-              )}
-            </div>
-          </ScrollArea>
+        <TabsContent value="insights" className="flex-1 min-h-0 mt-0 overflow-y-auto">
+          <div className="px-4 py-4">
+            {extraction ? (
+              <InsightDisplay data={extraction} />
+            ) : (
+              <div className="flex items-center justify-center h-64 text-center px-4">
+                <p className="text-muted-foreground">
+                  Noch keine Insights extrahiert. Teile ein Interview-Transkript im Chat, um die Analyse zu starten.
+                </p>
+              </div>
+            )}
+          </div>
         </TabsContent>
       </Tabs>
     </div>
