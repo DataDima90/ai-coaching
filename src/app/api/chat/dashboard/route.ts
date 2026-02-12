@@ -1,4 +1,4 @@
-import { streamText, convertToModelMessages } from 'ai';
+import { streamText, convertToModelMessages, stepCountIs } from 'ai';
 import { createAnthropic } from '@ai-sdk/anthropic';
 import { z } from 'zod';
 import { DASHBOARD_SYSTEM_PROMPT } from '@/lib/agents/conversational-coordinator';
@@ -66,7 +66,7 @@ export async function POST(request: Request) {
       model: anthropic(CLAUDE_MODEL),
       system: systemPrompt,
       messages: modelMessages,
-      maxSteps: 3, // Allow tool calls and follow-up responses
+      stopWhen: stepCountIs(3), // Allow tool calls and follow-up responses (up to 3 steps)
       tools: {
         get_projects_overview: {
           description: 'Gibt den aktuellen Status aller Kundenprojekte zurueck. Nutze dieses Tool um dem Berater einen Ueberblick zu geben.',

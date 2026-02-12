@@ -1,4 +1,4 @@
-import { streamText, convertToModelMessages } from 'ai';
+import { streamText, convertToModelMessages, stepCountIs } from 'ai';
 import { createAnthropic } from '@ai-sdk/anthropic';
 import { z } from 'zod';
 import { CONVERSATIONAL_SYSTEM_PROMPT } from '@/lib/agents/conversational-coordinator';
@@ -9,7 +9,16 @@ import { evaluateUseCases } from '@/lib/stages/evaluate';
 import { rankUseCases } from '@/lib/stages/rank';
 import { savePipelineResults, loadPipelineResults } from '@/lib/db/pipeline-results';
 import { EvaluatedUseCase, RankedUseCase } from '@/types/pipeline';
+// Note: loadPipelineResults is still used by pipeline tools (generate, evaluate, rank)
 import { CLAUDE_MODEL } from '@/lib/claude';
+import {
+  queryClientStatus,
+  queryPainPoints,
+  queryUseCases,
+  getDashboardOverview,
+  queryProcesses,
+  queryOpportunities,
+} from '@/lib/tools/query-tools';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 600; // 10 min timeout for chat (full pipeline can take 2-5 min)
@@ -56,45 +65,8 @@ export async function POST(request: Request) {
       }
     }
 
-    // Load existing pipeline results to give coordinator context about this client
-    const existingResults = await loadPipelineResults(clientId);
-    let systemPrompt = CONVERSATIONAL_SYSTEM_PROMPT;
-
-    if (existingResults) {
-      const contextParts: string[] = ['\n\n**Bereits vorhandene Analyse-Ergebnisse fuer diesen Kunden:**\n'];
-
-      if (existingResults.extraction) {
-        const ext = existingResults.extraction;
-        contextParts.push(`### Extraktion (abgeschlossen)`);
-        contextParts.push(`- **Zusammenfassung**: ${ext.summary}`);
-        contextParts.push(`- **${ext.painPoints.length} Pain Points**: ${ext.painPoints.map(p => p.title).join(', ')}`);
-        contextParts.push(`- **${ext.processes.length} Prozesse**: ${ext.processes.map(p => p.name).join(', ')}`);
-        contextParts.push(`- **${ext.opportunities.length} Opportunities**: ${ext.opportunities.map(o => o.title).join(', ')}`);
-      }
-
-      if (existingResults.use_cases) {
-        contextParts.push(`\n### Use Cases (${existingResults.use_cases.length} generiert)`);
-        contextParts.push(existingResults.use_cases.map((uc, i) => `${i + 1}. **${uc.title}**: ${uc.description?.slice(0, 100)}...`).join('\n'));
-      }
-
-      if (existingResults.evaluated_use_cases) {
-        contextParts.push(`\n### Evaluation (${existingResults.evaluated_use_cases.length} bewertet)`);
-      }
-
-      if (existingResults.ranking) {
-        const ranking = existingResults.ranking as { rankedUseCases?: RankedUseCase[] };
-        if (ranking.rankedUseCases) {
-          const topFive = ranking.rankedUseCases.filter(r => r.isTopFive);
-          contextParts.push(`\n### Ranking (Top 5)`);
-          contextParts.push(topFive.map(r => `${r.rank}. **${r.useCase.title}** (Score: ${r.compositeScore})`).join('\n'));
-        }
-      }
-
-      if (contextParts.length > 1) {
-        systemPrompt += contextParts.join('\n');
-        systemPrompt += '\n\nNutze diese Daten um Fragen des Nutzers zu beantworten. Beziehe dich auf konkrete Ergebnisse.';
-      }
-    }
+    // System prompt is now query-tool-based — no more data injection
+    const systemPrompt = CONVERSATIONAL_SYSTEM_PROMPT;
 
     // Convert UIMessage[] (from TextStreamChatTransport) to ModelMessage[] (for streamText)
     const modelMessages = await convertToModelMessages(messages);
@@ -103,6 +75,7 @@ export async function POST(request: Request) {
       model: anthropic(CLAUDE_MODEL),
       system: systemPrompt,
       messages: modelMessages,
+      stopWhen: stepCountIs(5), // Allow tool calls and follow-up responses (up to 5 steps)
       tools: {
         extract_insights: {
           description: 'Analyzes a NEW interview transcript and extracts structured insights. ONLY use when the user shares a new transcript (long text >200 words). Do NOT use to look up existing results — those are already in your system context.',
@@ -238,6 +211,118 @@ export async function POST(request: Request) {
             } catch (error) {
               return { success: false, error: error instanceof Error ? error.message : 'Ranking failed' };
             }
+          },
+        },
+        control_panel: {
+          description: 'Steuert das Results Panel im UI — wechselt Tabs oder hebt Elemente hervor. Nutze dieses Tool wenn der Nutzer bestimmte Daten sehen moechte (z.B. "Zeig mir die Use Cases", "Geh zu den Erkenntnissen").',
+          inputSchema: z.object({
+            action: z.enum(['navigate_tab', 'highlight_item', 'show_overview']).describe('Die auszufuehrende Aktion'),
+            tab: z.enum(['uebersicht', 'erkenntnisse', 'anwendungsfaelle', 'loesungen', 'roadmap', 'artefakte', 'quellen']).optional().describe('Ziel-Tab fuer navigate_tab'),
+            itemId: z.string().optional().describe('ID des Elements fuer highlight_item'),
+            itemType: z.enum(['painpoint', 'process', 'opportunity', 'usecase', 'theme', 'source']).optional().describe('Typ des Elements fuer highlight_item'),
+          }),
+          execute: async ({ action, tab, itemId, itemType }) => {
+            // Build the panel control event
+            let panelControl: Record<string, unknown>;
+
+            switch (action) {
+              case 'navigate_tab':
+                if (!tab) return { success: false, error: 'Tab ist erforderlich fuer navigate_tab' };
+                panelControl = { type: 'navigate_tab', tab };
+                break;
+              case 'highlight_item':
+                if (!itemId || !itemType) return { success: false, error: 'itemId und itemType sind erforderlich fuer highlight_item' };
+                panelControl = { type: 'highlight_item', itemId, itemType };
+                break;
+              case 'show_overview':
+                panelControl = { type: 'show_overview' };
+                break;
+              default:
+                return { success: false, error: 'Unbekannte Aktion' };
+            }
+
+            return {
+              success: true,
+              panelControl,
+              message: action === 'navigate_tab'
+                ? `Panel wechselt zu "${tab}"`
+                : action === 'highlight_item'
+                  ? `Element "${itemId}" wird hervorgehoben`
+                  : 'Panel zeigt Uebersicht',
+            };
+          },
+        },
+
+        // =================================================================
+        // Query Tools — for autonomous data access
+        // =================================================================
+
+        query_client_status: {
+          description: 'Ruft den Pipeline-Status fuer diesen Client ab. Liefert Zusammenfassung und Counts (Pain Points, Use Cases, Evaluations, Rankings). IMMER ZUERST aufrufen wenn der Nutzer nach Daten fragt.',
+          inputSchema: z.object({
+            reason: z.string().describe('Kurze Begruendung warum der Status abgefragt wird'),
+          }),
+          execute: async () => {
+            return await queryClientStatus(clientId);
+          },
+        },
+
+        query_pain_points: {
+          description: 'Ruft Pain Points fuer diesen Client ab. Optional filterbar nach Severity (high/medium/low) oder Limit.',
+          inputSchema: z.object({
+            severity: z.enum(['high', 'medium', 'low']).optional().describe('Filter nach Schweregrad'),
+            limit: z.number().optional().describe('Maximale Anzahl Ergebnisse'),
+          }),
+          execute: async ({ severity, limit }: { severity?: 'high' | 'medium' | 'low'; limit?: number }) => {
+            return await queryPainPoints(clientId, { severity, limit });
+          },
+        },
+
+        query_processes: {
+          description: 'Ruft identifizierte Prozesse fuer diesen Client ab. Zeigt Prozessschritte und Ineffizienzen.',
+          inputSchema: z.object({
+            reason: z.string().describe('Kurze Begruendung warum Prozesse abgefragt werden'),
+          }),
+          execute: async () => {
+            return await queryProcesses(clientId);
+          },
+        },
+
+        query_opportunities: {
+          description: 'Ruft identifizierte Opportunities fuer diesen Client ab.',
+          inputSchema: z.object({
+            reason: z.string().describe('Kurze Begruendung warum Opportunities abgefragt werden'),
+          }),
+          execute: async () => {
+            return await queryOpportunities(clientId);
+          },
+        },
+
+        query_use_cases: {
+          description: 'Ruft Use Cases fuer diesen Client ab, inkl. Evaluations und Rankings wenn vorhanden. Filterbar nach Top-5, Mindest-Feasibility oder Mindest-Business-Impact.',
+          inputSchema: z.object({
+            topFiveOnly: z.boolean().optional().describe('Nur Top 5 Use Cases abrufen'),
+            minFeasibility: z.number().optional().describe('Mindest-Feasibility-Score (1-10)'),
+            minBusinessImpact: z.number().optional().describe('Mindest-Business-Impact-Score (1-10)'),
+            limit: z.number().optional().describe('Maximale Anzahl Ergebnisse'),
+          }),
+          execute: async ({ topFiveOnly, minFeasibility, minBusinessImpact, limit }: {
+            topFiveOnly?: boolean;
+            minFeasibility?: number;
+            minBusinessImpact?: number;
+            limit?: number;
+          }) => {
+            return await queryUseCases(clientId, { topFiveOnly, minFeasibility, minBusinessImpact, limit });
+          },
+        },
+
+        get_dashboard_overview: {
+          description: 'Ruft Uebersicht aller Clients ab (fuer Dashboard-Modus). Zeigt Pipeline-Status pro Client.',
+          inputSchema: z.object({
+            activeOnly: z.boolean().optional().describe('Nur aktive Clients'),
+          }),
+          execute: async ({ activeOnly }: { activeOnly?: boolean }) => {
+            return await getDashboardOverview({ activeOnly });
           },
         },
       },
