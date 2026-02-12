@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useMemo } from 'react';
 import { useChat } from '@ai-sdk/react';
 import { TextStreamChatTransport } from 'ai';
 import type { UIMessage } from 'ai';
@@ -19,12 +19,17 @@ export function ChatView({ clientId, clientName }: ChatViewProps) {
   const [isLoadingHistory, setIsLoadingHistory] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  const { messages, status, sendMessage, setMessages } = useChat({
-    id: clientId,
-    transport: new TextStreamChatTransport({
+  const transport = useMemo(
+    () => new TextStreamChatTransport({
       api: '/api/chat',
       body: { clientId },
     }),
+    [clientId]
+  );
+
+  const { messages, status, error, sendMessage, setMessages } = useChat({
+    id: clientId,
+    transport,
   });
 
   // Load persisted messages on mount
@@ -75,6 +80,15 @@ export function ChatView({ clientId, clientName }: ChatViewProps) {
   // Show when loading (submitted/streaming status) AND last message is from user
   const isLoading = status === 'submitted' || status === 'streaming';
   const showTypingIndicator = isLoading && messages.length > 0 && messages[messages.length - 1].role === 'user';
+
+  // Parse error message for user-friendly display
+  const errorMessage = error
+    ? error.message.includes('credit balance')
+      ? 'Anthropic API Credits aufgebraucht. Bitte unter console.anthropic.com aufladen.'
+      : error.message.includes('API key')
+        ? 'Anthropic API Key fehlt oder ist ungueltig. Bitte .env.local pruefen.'
+        : `Fehler: ${error.message}`
+    : null;
 
   return (
     <div className="flex flex-col h-screen">
@@ -130,6 +144,13 @@ export function ChatView({ clientId, clientName }: ChatViewProps) {
                   agentIdentity="coordinator"
                   isStreaming={true}
                 />
+              )}
+              {errorMessage && (
+                <div className="flex justify-center animate-in fade-in duration-200">
+                  <div className="bg-destructive/10 border border-destructive/20 text-destructive rounded-lg px-4 py-3 max-w-md text-sm text-center">
+                    {errorMessage}
+                  </div>
+                </div>
               )}
               <div ref={scrollRef} />
             </div>
