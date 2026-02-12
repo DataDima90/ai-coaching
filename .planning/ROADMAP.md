@@ -88,9 +88,9 @@ Plans:
 **Plans**: 3 plans
 
 Plans:
-- [ ] 06-01-PLAN.md — Results persistence, full specialist tools in coordinator, CORD-02/CORD-04 prompt
-- [ ] 06-02-PLAN.md — Chat+panel layout, results panel with tabs, dark-theme adapted components
-- [ ] 06-03-PLAN.md — End-to-end verification checkpoint
+- [ ] 06-01-PLAN.md — Chat+panel layout, results panel with tabs, dark-theme adapted components
+- [ ] 06-02-PLAN.md — Pipeline results persistence, full specialist tools in coordinator, CORD-02/CORD-04
+- [ ] 06-03-PLAN.md — Wire results into panel, pipeline progress indicator, end-to-end verification
 
 #### Phase 7: Agent-Driven Dashboard + File Upload + Polish
 **Goal**: Agent-native interactions with file upload, agent status, and full persistence
@@ -112,7 +112,7 @@ Plans:
 ## Progress
 
 **Execution Order:**
-Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
+Phases execute in numeric order: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
