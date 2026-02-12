@@ -6,13 +6,20 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { UseCaseCard } from '@/components/use-case-card';
 import { InsightDisplay } from '@/components/insight-display';
+import { Check, Circle } from 'lucide-react';
 
 interface ResultsPanelProps {
   extraction: ExtractionResult | null;
   rankedUseCases: RankedUseCase[] | null;
+  pipelineProgress: {
+    extraction: boolean;
+    generation: boolean;
+    evaluation: boolean;
+    ranking: boolean;
+  };
 }
 
-export function ResultsPanel({ extraction, rankedUseCases }: ResultsPanelProps) {
+export function ResultsPanel({ extraction, rankedUseCases, pipelineProgress }: ResultsPanelProps) {
   const useCaseCount = rankedUseCases?.length ?? 0;
   const insightCount = extraction
     ? extraction.painPoints.length + extraction.processes.length + extraction.opportunities.length
@@ -20,6 +27,31 @@ export function ResultsPanel({ extraction, rankedUseCases }: ResultsPanelProps) 
 
   return (
     <div className="flex flex-col h-full">
+      {/* Pipeline Progress Indicator */}
+      <div className="px-4 py-3 border-b border-border">
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span className={pipelineProgress.extraction ? 'text-green-400 flex items-center gap-1' : 'flex items-center gap-1'}>
+            {pipelineProgress.extraction ? <Check size={14} /> : <Circle size={14} />}
+            Extract
+          </span>
+          <span className="text-border">-</span>
+          <span className={pipelineProgress.generation ? 'text-green-400 flex items-center gap-1' : 'flex items-center gap-1'}>
+            {pipelineProgress.generation ? <Check size={14} /> : <Circle size={14} />}
+            Generate
+          </span>
+          <span className="text-border">-</span>
+          <span className={pipelineProgress.evaluation ? 'text-green-400 flex items-center gap-1' : 'flex items-center gap-1'}>
+            {pipelineProgress.evaluation ? <Check size={14} /> : <Circle size={14} />}
+            Evaluate
+          </span>
+          <span className="text-border">-</span>
+          <span className={pipelineProgress.ranking ? 'text-green-400 flex items-center gap-1' : 'flex items-center gap-1'}>
+            {pipelineProgress.ranking ? <Check size={14} /> : <Circle size={14} />}
+            Rank
+          </span>
+        </div>
+      </div>
+
       <Tabs defaultValue="use-cases" className="flex flex-col flex-1">
         <TabsList className="grid grid-cols-2 w-full">
           <TabsTrigger value="use-cases">
@@ -48,7 +80,9 @@ export function ResultsPanel({ extraction, rankedUseCases }: ResultsPanelProps) 
               ) : (
                 <div className="flex items-center justify-center h-64 text-center px-4">
                   <p className="text-muted-foreground">
-                    No use cases generated yet. Share an interview transcript in the chat to start analysis.
+                    {pipelineProgress.extraction
+                      ? 'Extraction complete. Use cases will appear after generation.'
+                      : 'No use cases generated yet. Share an interview transcript in the chat to start analysis.'}
                   </p>
                 </div>
               )}

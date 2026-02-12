@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -18,6 +18,42 @@ interface ChatPanelLayoutProps {
 export function ChatPanelLayout({ clientId, clientName, clientIndustry }: ChatPanelLayoutProps) {
   const [extraction, setExtraction] = useState<ExtractionResult | null>(null);
   const [rankedUseCases, setRankedUseCases] = useState<RankedUseCase[] | null>(null);
+  const [pipelineProgress, setPipelineProgress] = useState<{
+    extraction: boolean;
+    generation: boolean;
+    evaluation: boolean;
+    ranking: boolean;
+  }>({ extraction: false, generation: false, evaluation: false, ranking: false });
+
+  // Poll for results
+  useEffect(() => {
+    async function fetchResults() {
+      try {
+        const res = await fetch(`/api/clients/${clientId}/results`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.results) {
+          if (data.results.extraction) setExtraction(data.results.extraction);
+          if (data.results.ranking) {
+            setRankedUseCases(data.results.ranking.rankedUseCases);
+          }
+          // Derive pipeline progress from what exists
+          setPipelineProgress({
+            extraction: !!data.results.extraction,
+            generation: !!data.results.use_cases,
+            evaluation: !!data.results.evaluated_use_cases,
+            ranking: !!data.results.ranking,
+          });
+        }
+      } catch {
+        // Silently fail -- panel shows empty states
+      }
+    }
+
+    fetchResults(); // Initial load
+    const interval = setInterval(fetchResults, 5000); // Poll every 5s
+    return () => clearInterval(interval);
+  }, [clientId]);
 
   return (
     <div className="flex flex-col h-screen">
@@ -51,6 +87,7 @@ export function ChatPanelLayout({ clientId, clientName, clientIndustry }: ChatPa
           <ResultsPanel
             extraction={extraction}
             rankedUseCases={rankedUseCases}
+            pipelineProgress={pipelineProgress}
           />
         </div>
       </div>
