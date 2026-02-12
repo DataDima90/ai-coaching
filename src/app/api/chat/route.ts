@@ -105,7 +105,7 @@ export async function POST(request: Request) {
       messages: modelMessages,
       tools: {
         extract_insights: {
-          description: 'Analyzes an interview transcript and extracts structured insights (pain points, processes, opportunities). Use when the user shares a transcript or explicitly asks for analysis.',
+          description: 'Analyzes a NEW interview transcript and extracts structured insights. ONLY use when the user shares a new transcript (long text >200 words). Do NOT use to look up existing results — those are already in your system context.',
           inputSchema: z.object({
             transcript: z.string().describe('The full interview transcript text to analyze'),
           }),
