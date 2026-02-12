@@ -5,23 +5,23 @@
 See: .planning/PROJECT.md (updated 2026-02-11)
 
 **Core value:** Aus Interviews werden in Minuten AI Use Cases, die sonst 2 Stunden Handarbeit kosten — bei gleicher oder besserer Qualitaet.
-**Current focus:** Phase 5 - Chat UI complete. Ready for Phase 5 Plan 3 (Wire ChatView into client page).
+**Current focus:** Phase 6 - Panel + Rich Rendering. Backend pipeline complete with four-specialist coordinator.
 
 ## Current Position
 
-Phase: 5 of 7 (Chat)
+Phase: 6 of 7 (Panel + Rich Rendering)
 Plan: 2 of 3 complete
-Status: Phase 5 Plan 2 executed - chat UI components functional
-Last activity: 2026-02-12 — Phase 5 Plan 2 complete
+Status: Phase 6 Plan 2 executed - four-specialist coordinator with pipeline results persistence
+Last activity: 2026-02-12 — Phase 6 Plan 2 complete
 
-Progress: [████░░░░░░] 60% (4/7 phases complete, Phase 5 67% done)
+Progress: [█████░░░░░] 71% (5/7 phases complete, Phase 6 67% done)
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 9
-- Average duration: ~10 min
-- Total execution time: ~97 minutes
+- Total plans completed: 10
+- Average duration: ~9 min
+- Total execution time: ~101 minutes
 
 **By Phase:**
 
@@ -32,11 +32,12 @@ Progress: [████░░░░░░] 60% (4/7 phases complete, Phase 5 67%
 | 3 - Orchestration | 1 | ~12 min | ~12 min |
 | 4 - Foundation (v2.0) | 2 | ~13 min | ~6.5 min |
 | 5 - Chat | 2 | ~17 min | ~8.5 min |
+| 6 - Panel + Rich Rendering | 2 | ~8 min | ~4 min |
 
 **Recent Trend:**
-- Phase 5 Plan 2 completed in ~7 minutes
-- Trend: Velocity improving (7 min vs 10 min average)
-- LOC delivered: ~5,800 TypeScript (+400 in Phase 5 Plan 2)
+- Phase 6 Plan 2 completed in ~4 minutes
+- Trend: Velocity accelerating (4 min vs 9 min average)
+- LOC delivered: ~5,950 TypeScript (+150 in Phase 6 Plan 2)
 
 ## Accumulated Context
 
@@ -59,6 +60,9 @@ Recent decisions affecting v2.0:
 - **AI SDK 6.x useChat API** (Phase 5 Plan 2): Use TextStreamChatTransport with sendMessage({ text }), not legacy append
 - **UIMessage format** (Phase 5 Plan 2): Messages use parts array (TextUIPart) not content string
 - **react-markdown** (Phase 5 Plan 2): Lightweight markdown renderer for assistant messages
+- **Pipeline results JSONB persistence** (Phase 6 Plan 2): One row per client with JSONB columns for each analysis stage, upsert pattern
+- **Four-specialist coordinator** (Phase 6 Plan 2): Expanded with generate/evaluate/rank tools alongside extract
+- **CORD-02/CORD-04 behavior** (Phase 6 Plan 2): Coordinator references earlier results and suggests next steps after each phase
 
 ### Pending Todos
 
@@ -71,8 +75,8 @@ None identified.
 ## Session Continuity
 
 Last session: 2026-02-12
-Stopped at: Phase 5 Plan 2 complete. Chat UI components ready. Next: Phase 5 Plan 3 (Wire ChatView into client page).
+Stopped at: Phase 6 Plan 2 complete. Backend pipeline and four-specialist coordinator ready. Next: Phase 6 Plan 3 (Panel UI wiring).
 Resume file: None
 
 ---
-*Last updated: 2026-02-12 after Phase 5 Plan 2 execution complete*
+*Last updated: 2026-02-12 after Phase 6 Plan 2 execution complete*
