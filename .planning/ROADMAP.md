@@ -89,8 +89,8 @@ Plans:
 
 Plans:
 - [ ] 06-01-PLAN.md — Chat+panel layout, results panel with tabs, dark-theme adapted components
-- [ ] 06-02-PLAN.md — Pipeline results persistence, full specialist tools in coordinator, CORD-02/CORD-04
-- [ ] 06-03-PLAN.md — Wire results into panel, pipeline progress indicator, end-to-end verification
+- [ ] 06-02-PLAN.md — Pipeline results persistence, specialist tools, panel data wiring, PANEL-07 progress
+- [ ] 06-03-PLAN.md — End-to-end verification checkpoint
 
 #### Phase 7: Agent-Driven Dashboard + File Upload + Polish
 **Goal**: Agent-native interactions with file upload, agent status, and full persistence
@@ -132,3 +132,4 @@ Phases execute in numeric order: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7
 *Phase 5 planned: 2026-02-11*
 *Phase 4 executed: 2026-02-11*
 *Phase 6 planned: 2026-02-12*
+*Phase 6 revised: 2026-02-12*
