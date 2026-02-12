@@ -10,18 +10,18 @@ See: .planning/PROJECT.md (updated 2026-02-11)
 ## Current Position
 
 Phase: 6 of 7 (Panel + Rich Rendering)
-Plan: 2 of 3 complete
-Status: Phase 6 Plan 2 executed - four-specialist coordinator with pipeline results persistence
-Last activity: 2026-02-12 — Phase 6 Plan 2 complete
+Plan: 1 of 3 complete
+Status: Phase 6 Plan 1 executed - chat+panel split layout with dark theme adaptation
+Last activity: 2026-02-12 — Phase 6 Plan 1 complete
 
-Progress: [█████░░░░░] 71% (5/7 phases complete, Phase 6 67% done)
+Progress: [████░░░░░░] 71% (5/7 phases complete, Phase 6 33% done)
 
 ## Performance Metrics
 
 **Velocity:**
 - Total plans completed: 10
 - Average duration: ~9 min
-- Total execution time: ~101 minutes
+- Total execution time: ~106 minutes
 
 **By Phase:**
 
@@ -32,12 +32,16 @@ Progress: [█████░░░░░] 71% (5/7 phases complete, Phase 6 67%
 | 3 - Orchestration | 1 | ~12 min | ~12 min |
 | 4 - Foundation (v2.0) | 2 | ~13 min | ~6.5 min |
 | 5 - Chat | 2 | ~17 min | ~8.5 min |
-| 6 - Panel + Rich Rendering | 2 | ~8 min | ~4 min |
+| 6 - Panel + Rich Rendering | 1 | ~5 min | ~5 min |
 
 **Recent Trend:**
-- Phase 6 Plan 2 completed in ~4 minutes
-- Trend: Velocity accelerating (4 min vs 9 min average)
-- LOC delivered: ~5,950 TypeScript (+150 in Phase 6 Plan 2)
+- Phase 6 Plan 1 completed in ~5 minutes
+- Trend: Velocity steady (5 min vs 9 min average)
+- LOC delivered: ~6,210 TypeScript (+260 in Phase 6 Plan 1)
+
+| Phase | Plan | Duration | Tasks | Files |
+|-------|------|----------|-------|-------|
+| Phase 06 | P01 | 5 min | 2 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -60,9 +64,8 @@ Recent decisions affecting v2.0:
 - **AI SDK 6.x useChat API** (Phase 5 Plan 2): Use TextStreamChatTransport with sendMessage({ text }), not legacy append
 - **UIMessage format** (Phase 5 Plan 2): Messages use parts array (TextUIPart) not content string
 - **react-markdown** (Phase 5 Plan 2): Lightweight markdown renderer for assistant messages
-- **Pipeline results JSONB persistence** (Phase 6 Plan 2): One row per client with JSONB columns for each analysis stage, upsert pattern
-- **Four-specialist coordinator** (Phase 6 Plan 2): Expanded with generate/evaluate/rank tools alongside extract
-- **CORD-02/CORD-04 behavior** (Phase 6 Plan 2): Coordinator references earlier results and suggests next steps after each phase
+- **Single-column panel layout** (Phase 6 Plan 1): Panel uses single-column grid instead of responsive multi-column for better readability in 440px width
+- [Phase 06-01]: Chat+panel split layout with dark-themed result components
 
 ### Pending Todos
 
@@ -75,8 +78,8 @@ None identified.
 ## Session Continuity
 
 Last session: 2026-02-12
-Stopped at: Phase 6 Plan 2 complete. Backend pipeline and four-specialist coordinator ready. Next: Phase 6 Plan 3 (Panel UI wiring).
+Stopped at: Phase 6 Plan 1 complete. Chat+panel layout structure ready with dark theme. Next: Phase 6 Plan 2 (Wire panel data from coordinator).
 Resume file: None
 
 ---
-*Last updated: 2026-02-12 after Phase 6 Plan 2 execution complete*
+*Last updated: 2026-02-12 after Phase 6 Plan 1 execution complete*
