@@ -4,10 +4,15 @@ import { z } from 'zod';
 import { CONVERSATIONAL_SYSTEM_PROMPT } from '@/lib/agents/conversational-coordinator';
 import { saveMessage } from '@/lib/db/messages';
 import { runExtraction } from '@/lib/stages/extract';
+import { generateUseCases } from '@/lib/stages/generate';
+import { evaluateUseCases } from '@/lib/stages/evaluate';
+import { rankUseCases } from '@/lib/stages/rank';
+import { savePipelineResults, loadPipelineResults } from '@/lib/db/pipeline-results';
+import { EvaluatedUseCase, RankedUseCase } from '@/types/pipeline';
 import { CLAUDE_MODEL } from '@/lib/claude';
 
 export const dynamic = 'force-dynamic';
-export const maxDuration = 300; // 5 min timeout for chat
+export const maxDuration = 600; // 10 min timeout for chat (full pipeline can take 2-5 min)
 
 const anthropic = createAnthropic({
   apiKey: process.env.ANTHROPIC_API_KEY!,
@@ -67,6 +72,7 @@ export async function POST(request: Request) {
           execute: async ({ transcript }: { transcript: string }) => {
             try {
               const extraction = await runExtraction(transcript);
+              await savePipelineResults(clientId, { extraction });
               return {
                 success: true,
                 painPoints: extraction.painPoints.length,
@@ -80,6 +86,117 @@ export async function POST(request: Request) {
                 success: false,
                 error: error instanceof Error ? error.message : 'Extraction failed',
               };
+            }
+          },
+        },
+        generate_use_cases: {
+          description: 'Generates 8-15 AI/GenAI use cases from previously extracted insights. Only call after extract_insights has completed.',
+          inputSchema: z.object({
+            context: z.string().describe('Brief description of why generation is being triggered'),
+          }),
+          execute: async () => {
+            try {
+              const results = await loadPipelineResults(clientId);
+              if (!results?.extraction) {
+                return { success: false, error: 'No extraction results found. Run extract_insights first.' };
+              }
+              const genResult = await generateUseCases(results.extraction);
+              if (!genResult.success || !genResult.data) {
+                return { success: false, error: genResult.errors?.join(', ') || 'Generation failed' };
+              }
+              await savePipelineResults(clientId, { use_cases: genResult.data });
+              return {
+                success: true,
+                count: genResult.data.length,
+                titles: genResult.data.map((uc) => uc.title),
+              };
+            } catch (error) {
+              return { success: false, error: error instanceof Error ? error.message : 'Generation failed' };
+            }
+          },
+        },
+        evaluate_use_cases: {
+          description: 'Evaluates generated use cases for feasibility, business impact, and technical complexity. Only call after generate_use_cases has completed.',
+          inputSchema: z.object({
+            context: z.string().describe('Brief description of why evaluation is being triggered'),
+          }),
+          execute: async () => {
+            try {
+              const results = await loadPipelineResults(clientId);
+              if (!results?.extraction || !results?.use_cases) {
+                return { success: false, error: 'Need extraction and use cases first.' };
+              }
+              const evalResult = await evaluateUseCases(results.use_cases, results.extraction.summary);
+              if (!evalResult.success || !evalResult.data) {
+                return { success: false, error: evalResult.errors?.join(', ') || 'Evaluation failed' };
+              }
+              // Build EvaluatedUseCase[] by joining evaluations with use cases
+              const evaluatedUseCases: EvaluatedUseCase[] = results.use_cases
+                .map((uc) => {
+                  const evaluation = evalResult.data!.find((e) => e.useCaseId === uc.id);
+                  return { useCase: uc, evaluation: evaluation! };
+                })
+                .filter((euc) => euc.evaluation);
+              await savePipelineResults(clientId, { evaluated_use_cases: evaluatedUseCases });
+              return {
+                success: true,
+                count: evaluatedUseCases.length,
+                summary: evaluatedUseCases.map((euc) => ({
+                  title: euc.useCase.title,
+                  feasibility: euc.evaluation.feasibility.score,
+                  impact: euc.evaluation.businessImpact.score,
+                })),
+              };
+            } catch (error) {
+              return { success: false, error: error instanceof Error ? error.message : 'Evaluation failed' };
+            }
+          },
+        },
+        rank_use_cases: {
+          description: 'Ranks evaluated use cases and identifies Top 5 with transparent methodology. Only call after evaluate_use_cases has completed.',
+          inputSchema: z.object({
+            context: z.string().describe('Brief description of why ranking is being triggered'),
+          }),
+          execute: async () => {
+            try {
+              const results = await loadPipelineResults(clientId);
+              if (!results?.extraction || !results?.evaluated_use_cases) {
+                return { success: false, error: 'Need extraction and evaluated use cases first.' };
+              }
+              const rankResult = await rankUseCases(results.evaluated_use_cases, results.extraction.summary);
+              if (!rankResult.success || !rankResult.data) {
+                return { success: false, error: rankResult.errors?.join(', ') || 'Ranking failed' };
+              }
+              // Build full RankedUseCase[] and RankingResult by joining
+              const rankedUseCases: RankedUseCase[] = rankResult.data.rankedUseCases
+                .map((raw) => {
+                  const euc = results.evaluated_use_cases!.find((e) => e.useCase.id === raw.useCaseId);
+                  return {
+                    rank: raw.rank,
+                    useCase: euc!.useCase,
+                    evaluation: euc!.evaluation,
+                    isTopFive: raw.isTopFive,
+                    rankingRationale: raw.rankingRationale,
+                    compositeScore: raw.compositeScore,
+                  };
+                })
+                .filter((ruc) => ruc.useCase);
+              const ranking = {
+                rankedUseCases,
+                methodology: rankResult.data.methodology,
+                clientPriorities: rankResult.data.clientPriorities,
+                scoringBreakdown: rankResult.data.scoringBreakdown,
+              };
+              await savePipelineResults(clientId, { ranking });
+              const topFive = rankedUseCases.filter((ruc) => ruc.isTopFive);
+              return {
+                success: true,
+                totalRanked: rankedUseCases.length,
+                topFive: topFive.map((ruc) => ({ rank: ruc.rank, title: ruc.useCase.title, score: ruc.compositeScore })),
+                methodology: rankResult.data.methodology,
+              };
+            } catch (error) {
+              return { success: false, error: error instanceof Error ? error.message : 'Ranking failed' };
             }
           },
         },
