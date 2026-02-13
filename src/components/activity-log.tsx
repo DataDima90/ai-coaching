@@ -23,6 +23,7 @@ const agentColors: Record<AgentId, string> = {
   generator: 'bg-green-500 hover:bg-green-600',
   evaluator: 'bg-amber-500 hover:bg-amber-600',
   ranker: 'bg-red-500 hover:bg-red-600',
+  synthesizer: 'bg-teal-500 hover:bg-teal-600',
 };
 
 function AgentBadge({ agent }: { agent: AgentId }) {

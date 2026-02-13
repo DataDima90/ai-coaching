@@ -1,6 +1,6 @@
 // Agent identity and activity logging types for Phase 3 coordinator-specialist pattern
 
-export type AgentId = 'coordinator' | 'extractor' | 'generator' | 'evaluator' | 'ranker';
+export type AgentId = 'coordinator' | 'extractor' | 'generator' | 'evaluator' | 'ranker' | 'synthesizer';
 
 export type ActivityEventType =
   | 'thinking'

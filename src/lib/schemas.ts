@@ -100,6 +100,49 @@ export const RankingResultSchema = z.object({
   }),
 });
 
+// --- Phase 6: Strategic Synthesis ---
+
+export const InsightConnectionSchema = z.object({
+  painPointTitle: z.string().min(1),
+  processName: z.string().min(1),
+  relationship: z.string().min(1),
+  severity: z.enum(['critical', 'significant', 'minor']),
+});
+
+export const ThemePainPointSchema = z.object({
+  title: z.string().min(1),
+  severity: z.enum(['high', 'medium', 'low']),
+  businessImpact: z.string().min(1),
+});
+
+export const ThemeProcessSchema = z.object({
+  name: z.string().min(1),
+  howAffected: z.string().min(1),
+});
+
+export const ThemeOpportunitySchema = z.object({
+  title: z.string().min(1),
+  potentialValue: z.string().min(1),
+});
+
+export const StrategicThemeSchema = z.object({
+  theme: z.string().min(1),
+  priority: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  executiveSummary: z.string().min(1),
+  painPoints: z.array(ThemePainPointSchema),
+  affectedProcesses: z.array(ThemeProcessSchema),
+  opportunities: z.array(ThemeOpportunitySchema),
+  soWhat: z.string().min(1),
+  recommendation: z.string().min(1),
+});
+
+export const StrategicSynthesisSchema = z.object({
+  themes: z.array(StrategicThemeSchema).min(2).max(5),
+  executiveBrief: z.string().min(1),
+  keyFindings: z.array(z.string().min(1)).min(3),
+  connectionMatrix: z.array(InsightConnectionSchema).min(1),
+});
+
 // --- Checkpoint validation for resume/retry requests ---
 
 const UseCaseObjectSchema = z.object({

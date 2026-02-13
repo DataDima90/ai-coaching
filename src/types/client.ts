@@ -22,12 +22,25 @@ export interface Client {
   industry: string;         // Industry sector
   current_milestone: MilestoneStep;  // Which step is current
   is_active: boolean;       // For DASH-03: active vs inactive card styling
+  assigned_berater_id: string | null; // Assigned consultant
   created_at: string;       // ISO timestamp
   updated_at: string;       // ISO timestamp
+}
+
+export interface ClientWithBerater extends Client {
+  berater_name?: string;    // Resolved berater name for display
+}
+
+// Primary contact info for client creation
+export interface PrimaryContactInput {
+  name: string;
+  role: string;
+  email: string;
 }
 
 // Input for creating a new client
 export interface CreateClientInput {
   name: string;
   industry: string;
+  primaryContact?: PrimaryContactInput;
 }

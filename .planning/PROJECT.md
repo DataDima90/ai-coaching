@@ -30,13 +30,21 @@ Ein selbst-orchestrierendes Multi-Agenten-System fuer Beratungsprojekte. Nutzer 
 
 ### Active
 
-- [ ] Berater interagiert per Chat-Konversation mit dem Coordinator-Agent
-- [ ] Coordinator entscheidet kontextbasiert ob er antwortet, Spezialisten aufruft, oder Rueckfragen stellt
-- [ ] Chat-Interface persistiert seitenweit (Root Layout)
-- [ ] Transkript-Upload ueber Chat (Drag & Drop oder Nachricht)
-- [ ] Ergebnisse (Insights, Use Cases) erscheinen als Rich Cards im Chat
-- [ ] Konversationen werden in Supabase persistiert
-- [ ] Vercel AI SDK als Chat-Foundation (useChat, streamText)
+- [x] Berater interagiert per Chat-Konversation mit dem Coordinator-Agent
+- [x] Coordinator entscheidet kontextbasiert ob er antwortet, Spezialisten aufruft, oder Rueckfragen stellt
+- [x] Chat-Interface persistiert seitenweit (Root Layout)
+- [x] Transkript-Upload ueber Chat (Drag & Drop oder Nachricht)
+- [x] Ergebnisse (Insights, Use Cases) erscheinen im Panel
+- [x] Konversationen werden in Supabase persistiert
+- [x] Vercel AI SDK als Chat-Foundation (useChat, streamText)
+
+### Next (Phase 07)
+
+- [ ] Chat funktioniert ohne Kundenauswahl (Dashboard-Modus)
+- [ ] Agent begruesst proaktiv mit Projekt-Uebersicht
+- [ ] Panel reagiert kontextabhaengig auf Chat-Inhalt
+- [ ] Agent kann Panel steuern (Tab wechseln, Client wechseln, highlighten)
+- [ ] Bidirektionale Synchronisation Chat ↔ Panel
 
 ### Out of Scope
 
@@ -45,7 +53,6 @@ Ein selbst-orchestrierendes Multi-Agenten-System fuer Beratungsprojekte. Nutzer 
 - Custom Agent Programming — Wartungsalbtraum, Security-Risiken
 - Mobile App — Web-first
 - Agent Scaling auf 10+ Spezialisten — v2.1+
-- Multi-Kunden-Kontext in einem Chat — v2.1+
 - @Mentions fuer direkten Agenten-Zugriff — v2.1+
 - Authentication/RLS — deferred, kein Multi-User in v2.0
 
@@ -82,16 +89,25 @@ Es existiert ein funktionierender Pipeline-Workflow (v1.0) mit Coordinator + 4 S
 | Dashboard statt Dokument-Export | Visuelle Aufbereitung fuer schnelle Erfassung | ⚠️ Revisit — Wird in v2.0 durch Chat UI ersetzt |
 | Vollautomatisch ohne Zwischenfeedback | Geschwindigkeit ist Hauptziel | ⚠️ Revisit — v2.0 fuehrt konversationelles Feedback ein |
 
-## Current Milestone: v2.0 Agent-First Chat
+## Current Milestone: Phase 07 — Contextual Chat-Panel Sync
 
-**Goal:** Umbau von Form-Submit-Pipeline zu konversationellem Chat-Interface, bei dem der Coordinator-Agent als primaerer Gespraechspartner agiert und Spezialisten wie Coworker einschaltet.
+**Goal:** Transformation von "Tool mit Kundenauswahl" zu "intelligentem Assistenten" mit kontextabhaengiger Panel-Steuerung.
 
 **Target features:**
-- Chat UI als primaere Interaktion (ersetzt Pipeline-Form)
-- Coordinator als Conversational Agent (statt Pipeline-Loop)
-- Rich Result Rendering im Chat (Use-Case-Karten, Insight-Listen)
-- Conversation Persistence in Supabase
-- Vercel AI SDK Integration
+- Chat funktioniert ohne Kundenauswahl (Dashboard-Modus)
+- Agent begruesst proaktiv mit Projekt-Status
+- Panel reagiert auf Chat-Kontext (zeigt relevante Daten)
+- Agent steuert Panel via Control-Events
+- Bidirektionale Synchronisation Chat ↔ Panel
+
+**Arbeitspakete:**
+- 07-01: Chat ohne Kundenauswahl (2-3h)
+- 07-02: Panel-Control-Events (3-4h)
+- 07-03: Dashboard Panel (2-3h)
+- 07-04: Proaktive Begruessungen (2-3h)
+- 07-05: Bidirektionale Sync (2-3h, optional)
+
+**Plan:** `.planning/phases/07-contextual-chat-panel-sync/07-PLAN.md`
 
 ---
-*Last updated: 2026-02-11 after v2.0 milestone start*
+*Last updated: 2026-02-12 after Phase 07 planning*

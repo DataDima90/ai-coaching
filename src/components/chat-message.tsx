@@ -15,6 +15,8 @@ const TOOL_LABELS: Record<string, string> = {
   generate_use_cases: 'Generiere AI Use Cases',
   evaluate_use_cases: 'Bewerte Use Cases',
   rank_use_cases: 'Ranke Use Cases',
+  synthesize_insights: 'Erstelle strategische Synthese',
+  control_panel: 'Steuere Panel',
 };
 
 interface ChatMessageProps {
@@ -46,9 +48,9 @@ function TranscriptCard({ content, name }: { content: string; name?: string }) {
   const preview = lines.slice(0, PREVIEW_LINES).join('\n');
 
   return (
-    <div className="bg-muted/30 border border-border rounded-lg overflow-hidden">
+    <div className="bg-muted/50 border border-border rounded-xl overflow-hidden">
       <div
-        className="flex items-center gap-2 px-3 py-2 cursor-pointer hover:bg-muted/50 transition-colors"
+        className="flex items-center gap-2 px-3 py-2 cursor-pointer hover:bg-muted/80 transition-colors"
         onClick={() => setIsExpanded(!isExpanded)}
       >
         <FileText size={14} className="text-primary shrink-0" />
@@ -75,7 +77,7 @@ function TranscriptCard({ content, name }: { content: string; name?: string }) {
   );
 }
 
-// Tool invocation status card
+// Tool invocation status — minimal inline indicator
 function ToolStatusCard({ toolName, state, result }: { toolName: string; state: string; result?: unknown }) {
   const label = TOOL_LABELS[toolName] || toolName;
   const isRunning = state === 'call' || state === 'partial-call';
@@ -92,19 +94,21 @@ function ToolStatusCard({ toolName, state, result }: { toolName: string; state: 
       summary = `${r.count} Ergebnisse`;
     } else if (typeof r.totalRanked === 'number') {
       summary = `${r.totalRanked} gerankt`;
+    } else if (typeof r.themeCount === 'number') {
+      summary = `${r.themeCount} Themen, ${r.connectionCount} Verbindungen`;
     }
   }
 
   return (
-    <div className="flex items-center gap-2 px-3 py-2 bg-muted/30 border border-border rounded-lg text-sm my-2">
+    <div className="flex items-center gap-2 py-1.5 text-sm my-1">
       {isRunning && <Loader2 size={14} className="text-primary animate-spin shrink-0" />}
-      {isDone && !isFailed && <Check size={14} className="text-green-400 shrink-0" />}
+      {isDone && !isFailed && <Check size={14} className="text-green-600 dark:text-green-400 shrink-0" />}
       {isFailed && <AlertCircle size={14} className="text-destructive shrink-0" />}
-      <span className={isRunning ? 'text-primary' : isDone && !isFailed ? 'text-green-400' : 'text-destructive'}>
+      <span className={`text-sm ${isRunning ? 'text-primary' : isDone && !isFailed ? 'text-green-600 dark:text-green-400' : 'text-destructive'}`}>
         {label}
       </span>
       {summary && (
-        <span className="text-muted-foreground ml-auto">{summary}</span>
+        <span className="text-muted-foreground text-xs ml-auto">{summary}</span>
       )}
       {isFailed && typeof r?.error === 'string' && (
         <span className="text-muted-foreground ml-auto text-xs truncate max-w-48">
@@ -119,22 +123,23 @@ export function ChatMessage({ message, agentIdentity, isStreaming }: ChatMessage
   const { role, parts } = message;
 
   // Extract text and tool parts from message
+  // Tool parts have types like "tool-query_pain_points", not "tool-invocation"
   const textContent = parts
     ?.filter((p) => p.type === 'text' && p.text)
     .map((p) => p.text!)
     .join('\n') || message.content || '';
 
-  const toolParts = parts?.filter((p) => p.type === 'tool-invocation') || [];
+  const toolParts = parts?.filter((p) => p.type.startsWith('tool-')) || [];
 
   // Show typing indicator for streaming with no content at all
   if (isStreaming && !textContent.trim() && toolParts.length === 0) {
     return (
-      <div className="flex flex-col gap-2 animate-in fade-in slide-in-from-bottom-2 duration-200">
+      <div className="flex flex-col gap-1.5 animate-in fade-in slide-in-from-bottom-2 duration-200">
         <AgentBadge agent={agentIdentity || 'coordinator'} />
-        <div className="flex gap-1">
-          <span className="w-2 h-2 bg-foreground/60 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-          <span className="w-2 h-2 bg-foreground/60 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-          <span className="w-2 h-2 bg-foreground/60 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+        <div className="flex gap-1 pl-1">
+          <span className="w-1.5 h-1.5 bg-foreground/40 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+          <span className="w-1.5 h-1.5 bg-foreground/40 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+          <span className="w-1.5 h-1.5 bg-foreground/40 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
         </div>
       </div>
     );
@@ -150,7 +155,7 @@ export function ChatMessage({ message, agentIdentity, isStreaming }: ChatMessage
           {isTranscript ? (
             <TranscriptCard content={textContent} name={message.attachmentName} />
           ) : (
-            <div className="bg-primary/10 rounded-lg px-4 py-3 whitespace-pre-wrap">
+            <div className="bg-primary/10 rounded-2xl px-4 py-2.5 text-sm whitespace-pre-wrap">
               {textContent}
             </div>
           )}
@@ -159,42 +164,47 @@ export function ChatMessage({ message, agentIdentity, isStreaming }: ChatMessage
     );
   }
 
-  // Assistant message — render text + tool invocations
+  // Assistant message — clean, no background box
   return (
-    <div className="flex flex-col gap-2 animate-in fade-in slide-in-from-bottom-2 duration-200">
+    <div className="flex flex-col gap-1.5 animate-in fade-in slide-in-from-bottom-2 duration-200">
       <AgentBadge agent={agentIdentity || 'coordinator'} />
-      <div className="max-w-[85%]">
+      <div className="max-w-[90%]">
         {/* Render parts in order: text and tool invocations interleaved */}
+        {/* Skip step-start parts, only render text and tool-* parts */}
         {parts?.map((part, i) => {
           if (part.type === 'text' && part.text?.trim()) {
             return (
-              <div key={i} className="bg-card/50 rounded-lg px-4 py-3 mb-2">
-                <div className="prose prose-invert prose-sm max-w-none">
+              <div key={i} className="mb-2">
+                <div className="prose prose-sm dark:prose-invert max-w-none
+                  prose-p:mb-2 prose-p:last:mb-0
+                  prose-headings:mb-2 prose-headings:mt-0
+                  prose-ul:mb-2 prose-ol:mb-2
+                  prose-li:mb-0.5
+                  prose-code:bg-muted prose-code:rounded prose-code:px-1.5 prose-code:py-0.5 prose-code:font-mono prose-code:text-sm
+                  prose-pre:bg-muted prose-pre:rounded-lg prose-pre:p-3
+                  prose-blockquote:border-primary/30
+                ">
                   <ReactMarkdown
                     components={{
-                      h1: ({ children }) => <h1 className="text-xl font-bold mb-3 mt-0">{children}</h1>,
-                      h2: ({ children }) => <h2 className="text-lg font-bold mb-2 mt-0">{children}</h2>,
-                      h3: ({ children }) => <h3 className="text-base font-bold mb-2 mt-0">{children}</h3>,
-                      p: ({ children }) => <p className="mb-2 last:mb-0">{children}</p>,
-                      ul: ({ children }) => <ul className="list-disc pl-5 mb-2 space-y-1">{children}</ul>,
-                      ol: ({ children }) => <ol className="list-decimal pl-5 mb-2 space-y-1">{children}</ol>,
-                      li: ({ children }) => <li className="mb-1">{children}</li>,
+                      h1: ({ children }) => <h1 className="text-xl font-bold">{children}</h1>,
+                      h2: ({ children }) => <h2 className="text-lg font-bold">{children}</h2>,
+                      h3: ({ children }) => <h3 className="text-base font-bold">{children}</h3>,
+                      p: ({ children }) => <p>{children}</p>,
+                      ul: ({ children }) => <ul className="list-disc pl-5 space-y-1">{children}</ul>,
+                      ol: ({ children }) => <ol className="list-decimal pl-5 space-y-1">{children}</ol>,
+                      li: ({ children }) => <li>{children}</li>,
                       code: ({ className, children, ...props }) => {
                         const isInline = !className;
                         if (isInline) {
-                          return (
-                            <code className="bg-muted rounded px-1.5 py-0.5 font-mono text-sm" {...props}>
-                              {children}
-                            </code>
-                          );
+                          return <code {...props}>{children}</code>;
                         }
                         return (
-                          <code className={`block bg-muted rounded p-3 font-mono text-sm overflow-x-auto ${className}`} {...props}>
+                          <code className={`block overflow-x-auto ${className}`} {...props}>
                             {children}
                           </code>
                         );
                       },
-                      pre: ({ children }) => <pre className="mb-2">{children}</pre>,
+                      pre: ({ children }) => <pre>{children}</pre>,
                       strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
                       em: ({ children }) => <em className="italic">{children}</em>,
                     }}
@@ -206,26 +216,31 @@ export function ChatMessage({ message, agentIdentity, isStreaming }: ChatMessage
             );
           }
 
-          if (part.type === 'tool-invocation') {
-            // AI SDK 6.x: tool invocation parts have toolInvocation or direct properties
-            const invocation = part.toolInvocation || part;
-            const toolName = (invocation as { toolName?: string }).toolName || 'unknown';
-            const state = (invocation as { state?: string }).state || 'call';
-            const result = (invocation as { result?: unknown }).result;
+          // Tool parts have types like "tool-query_pain_points", "tool-control_panel", etc.
+          if (part.type.startsWith('tool-')) {
+            // Extract tool name from type (e.g., "tool-query_pain_points" -> "query_pain_points")
+            const toolName = part.type.replace('tool-', '');
+
+            // Hide UI-control tools (they're just navigation, not interesting to show)
+            if (toolName === 'control_panel' || toolName === 'list_clients') {
+              return null;
+            }
+
+            const state = (part as { state?: string }).state || 'call';
+            const output = (part as { output?: unknown }).output;
             return (
-              <ToolStatusCard key={i} toolName={toolName} state={state} result={result} />
+              <ToolStatusCard key={i} toolName={toolName} state={state} result={output} />
             );
           }
 
+          // Skip step-start and other unknown parts
           return null;
         })}
 
         {/* Fallback: if no parts but has content string (persisted messages) */}
         {(!parts || parts.length === 0) && textContent && (
-          <div className="bg-card/50 rounded-lg px-4 py-3">
-            <div className="prose prose-invert prose-sm max-w-none">
-              <ReactMarkdown>{textContent}</ReactMarkdown>
-            </div>
+          <div className="prose prose-sm dark:prose-invert max-w-none">
+            <ReactMarkdown>{textContent}</ReactMarkdown>
           </div>
         )}
       </div>

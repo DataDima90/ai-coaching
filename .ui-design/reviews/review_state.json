@@ -1,0 +1,17 @@
+{
+  "review_id": "results-panel_20260212_143000",
+  "target": "src/components/results-panel.tsx",
+  "focus_areas": ["visual", "usability"],
+  "context": "Data display - Erkenntnisse/Insights section perceived as crowded",
+  "platform": "desktop",
+  "status": "complete",
+  "started_at": "2026-02-12T14:30:00.000Z",
+  "completed_at": "2026-02-12T14:45:00.000Z",
+  "issues_found": 11,
+  "severity_counts": {
+    "critical": 0,
+    "major": 4,
+    "minor": 5,
+    "suggestion": 2
+  }
+}

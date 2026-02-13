@@ -4,7 +4,7 @@ import { useState, useRef, useEffect, KeyboardEvent, DragEvent, ClipboardEvent, 
 import { Button } from '@/components/ui/button';
 import { SendHorizontal, Paperclip, X, FileText, Square } from 'lucide-react';
 
-const LARGE_PASTE_THRESHOLD = 500; // chars — treat as transcript attachment
+const LARGE_PASTE_THRESHOLD = 500;
 
 export interface FileAttachment {
   name: string;
@@ -58,7 +58,6 @@ export function ChatInput({ onSend, isLoading = false, placeholder = 'Nachricht 
     setAttachment(null);
   };
 
-  // Read a text file and set as attachment
   const readFile = (file: File) => {
     if (file.size > 5 * 1024 * 1024) {
       alert('Datei zu gross (max. 5 MB)');
@@ -75,9 +74,7 @@ export function ChatInput({ onSend, isLoading = false, placeholder = 'Nachricht 
     reader.readAsText(file);
   };
 
-  // Detect large paste → convert to attachment
   const handlePaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
-    // Check for pasted files first
     const files = e.clipboardData?.files;
     if (files && files.length > 0) {
       e.preventDefault();
@@ -85,11 +82,9 @@ export function ChatInput({ onSend, isLoading = false, placeholder = 'Nachricht 
       return;
     }
 
-    // Check for large text paste
     const pastedText = e.clipboardData?.getData('text/plain') || '';
     if (pastedText.length > LARGE_PASTE_THRESHOLD) {
       e.preventDefault();
-      // Count lines to generate a meaningful name
       const lineCount = pastedText.split('\n').length;
       setAttachment({
         name: `Transkript (${lineCount} Zeilen)`,
@@ -99,7 +94,6 @@ export function ChatInput({ onSend, isLoading = false, placeholder = 'Nachricht 
     }
   };
 
-  // Drag & drop handlers
   const handleDragOver = (e: DragEvent) => {
     e.preventDefault();
     setIsDragOver(true);
@@ -120,11 +114,9 @@ export function ChatInput({ onSend, isLoading = false, placeholder = 'Nachricht 
     }
   };
 
-  // File input change handler
   const handleFileSelect = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) readFile(file);
-    // Reset so the same file can be selected again
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
@@ -132,10 +124,10 @@ export function ChatInput({ onSend, isLoading = false, placeholder = 'Nachricht 
 
   return (
     <div
-      className={`relative flex flex-col gap-2 rounded-xl border transition-colors ${
+      className={`relative flex flex-col gap-2 rounded-2xl border shadow-sm transition-all has-[:focus]:border-primary/40 has-[:focus]:shadow-md has-[:focus]:shadow-primary/5 ${
         isDragOver
-          ? 'border-primary bg-primary/5'
-          : 'border-border bg-muted/50'
+          ? 'border-primary bg-primary/5 shadow-primary/10'
+          : 'border-border bg-card'
       }`}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
@@ -143,8 +135,10 @@ export function ChatInput({ onSend, isLoading = false, placeholder = 'Nachricht 
     >
       {/* Attachment preview */}
       {attachment && (
-        <div className="flex items-center gap-2 mx-3 mt-3 px-3 py-2 bg-background/80 border border-border rounded-lg">
-          <FileText size={16} className="text-primary shrink-0" />
+        <div className="flex items-center gap-3 mx-3 mt-3 px-3 py-2.5 bg-muted/50 border border-border/50 rounded-xl">
+          <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+            <FileText size={14} className="text-primary" />
+          </div>
           <div className="flex-1 min-w-0">
             <p className="text-sm font-medium truncate">{attachment.name}</p>
             <p className="text-xs text-muted-foreground">
@@ -153,7 +147,7 @@ export function ChatInput({ onSend, isLoading = false, placeholder = 'Nachricht 
           </div>
           <button
             onClick={() => setAttachment(null)}
-            className="text-muted-foreground hover:text-foreground p-1 rounded"
+            className="text-muted-foreground hover:text-foreground p-1.5 rounded-lg hover:bg-muted/50 transition-colors"
           >
             <X size={14} />
           </button>
@@ -175,7 +169,7 @@ export function ChatInput({ onSend, isLoading = false, placeholder = 'Nachricht 
         <button
           onClick={() => fileInputRef.current?.click()}
           disabled={isLoading}
-          className="ml-3 mb-3 text-muted-foreground hover:text-foreground disabled:opacity-50 disabled:cursor-not-allowed p-1"
+          className="ml-3 mb-3 text-muted-foreground hover:text-primary disabled:opacity-50 disabled:cursor-not-allowed p-1.5 rounded-lg hover:bg-muted/50 transition-colors"
           title="Datei anhaengen"
         >
           <Paperclip size={18} />
@@ -190,7 +184,7 @@ export function ChatInput({ onSend, isLoading = false, placeholder = 'Nachricht 
           placeholder={effectivePlaceholder}
           disabled={isLoading}
           rows={1}
-          className="flex-1 resize-none bg-transparent py-3 pr-12 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+          className="flex-1 resize-none bg-transparent py-3 pr-12 focus:outline-none focus:ring-0 placeholder:text-muted-foreground/50 disabled:opacity-50 disabled:cursor-not-allowed text-sm leading-relaxed"
           style={{ minHeight: '48px' }}
         />
 
@@ -199,27 +193,27 @@ export function ChatInput({ onSend, isLoading = false, placeholder = 'Nachricht 
             onClick={onStop}
             size="icon"
             variant="destructive"
-            className="absolute right-2 bottom-2"
+            className="absolute right-2 bottom-2 rounded-xl h-8 w-8 shadow-sm"
             title="Abbrechen"
           >
-            <Square size={16} />
+            <Square size={14} />
           </Button>
         ) : (
           <Button
             onClick={handleSend}
             disabled={!input.trim() && !attachment}
             size="icon"
-            className="absolute right-2 bottom-2"
+            className="absolute right-2 bottom-2 rounded-xl h-8 w-8 shadow-sm shadow-primary/20"
           >
-            <SendHorizontal size={18} />
+            <SendHorizontal size={16} />
           </Button>
         )}
       </div>
 
       {/* Drag overlay hint */}
       {isDragOver && (
-        <div className="absolute inset-0 flex items-center justify-center bg-primary/10 rounded-xl border-2 border-dashed border-primary pointer-events-none z-10">
-          <p className="text-primary font-medium">Datei hier ablegen</p>
+        <div className="absolute inset-0 flex items-center justify-center bg-primary/10 rounded-2xl border-2 border-dashed border-primary pointer-events-none z-10">
+          <p className="text-primary font-medium text-sm">Datei hier ablegen</p>
         </div>
       )}
     </div>

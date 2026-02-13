@@ -1,9 +1,18 @@
 import { getClient } from '@/lib/db/clients';
-import { ChatPanelLayout } from '@/components/chat-panel-layout';
+import { ClientPageContent } from '@/components/client-page-content';
 import Link from 'next/link';
+import type { PanelTab } from '@/types/panel-control';
 
-export default async function ClientPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ClientPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ tab?: string }>;
+}) {
   const { id } = await params;
+  const { tab } = await searchParams;
+
   let client;
   try {
     client = await getClient(id);
@@ -18,11 +27,16 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
     );
   }
 
+  // Validate tab parameter
+  const validTabs: PanelTab[] = ['uebersicht', 'erkenntnisse', 'anwendungsfaelle', 'loesungen', 'roadmap', 'artefakte', 'quellen'];
+  const initialTab = tab && validTabs.includes(tab as PanelTab) ? (tab as PanelTab) : undefined;
+
   return (
-    <ChatPanelLayout
+    <ClientPageContent
       clientId={client.id}
       clientName={client.name}
       clientIndustry={client.industry}
+      initialTab={initialTab}
     />
   );
 }

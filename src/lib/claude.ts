@@ -35,6 +35,7 @@ export const STAGE_MAX_TOKENS = {
   generation: 16384,  // 8-15 use cases with detailed fields
   evaluation: 16384,  // Detailed scores + rationale for each use case
   ranking: 16384,     // Composite scores and rationale for all use cases
+  synthesis: 16384,   // Strategic themes with executive summaries and connection matrix
 } as const;
 
 // Coordinator configuration for Phase 3 self-orchestration

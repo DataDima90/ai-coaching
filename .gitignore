@@ -40,3 +40,9 @@ yarn-error.log*
 
 # Vercel
 .vercel
+
+# Windows artifacts
+NUL
+
+# Supabase temp
+supabase/.temp/

@@ -2,12 +2,15 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Sparkles } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { ChatView } from '@/components/chat-view';
 import { ResultsPanel } from '@/components/results-panel';
+import { ThemeToggle } from '@/components/theme-toggle';
 import { ExtractionResult } from '@/types/insights';
 import { RankedUseCase } from '@/types/pipeline';
+import { StrategicSynthesis } from '@/types/synthesis';
+import { ClientSource } from '@/types/sources';
 
 interface ChatPanelLayoutProps {
   clientId: string;
@@ -18,63 +21,94 @@ interface ChatPanelLayoutProps {
 export function ChatPanelLayout({ clientId, clientName, clientIndustry }: ChatPanelLayoutProps) {
   const [extraction, setExtraction] = useState<ExtractionResult | null>(null);
   const [rankedUseCases, setRankedUseCases] = useState<RankedUseCase[] | null>(null);
+  const [synthesis, setSynthesis] = useState<StrategicSynthesis | null>(null);
+  const [sources, setSources] = useState<ClientSource[]>([]);
   const [pipelineProgress, setPipelineProgress] = useState<{
     extraction: boolean;
     generation: boolean;
     evaluation: boolean;
     ranking: boolean;
-  }>({ extraction: false, generation: false, evaluation: false, ranking: false });
+    synthesis: boolean;
+  }>({ extraction: false, generation: false, evaluation: false, ranking: false, synthesis: false });
 
-  // Poll for results
+  // Poll for results + sources
   useEffect(() => {
-    async function fetchResults() {
+    async function fetchData() {
       try {
-        const res = await fetch(`/api/clients/${clientId}/results`);
-        if (!res.ok) return;
-        const data = await res.json();
-        if (data.results) {
-          if (data.results.extraction) setExtraction(data.results.extraction);
-          if (data.results.ranking) {
-            setRankedUseCases(data.results.ranking.rankedUseCases);
+        const [resultsRes, sourcesRes] = await Promise.all([
+          fetch(`/api/clients/${clientId}/results`),
+          fetch(`/api/clients/${clientId}/sources`),
+        ]);
+
+        if (resultsRes.ok) {
+          const data = await resultsRes.json();
+          if (data.results) {
+            if (data.results.extraction) setExtraction(data.results.extraction);
+            if (data.results.ranking) {
+              setRankedUseCases(data.results.ranking.rankedUseCases);
+            }
+            if (data.results.synthesis) setSynthesis(data.results.synthesis);
+            setPipelineProgress({
+              extraction: !!data.results.extraction,
+              generation: !!data.results.use_cases,
+              evaluation: !!data.results.evaluated_use_cases,
+              ranking: !!data.results.ranking,
+              synthesis: !!data.results.synthesis,
+            });
           }
-          // Derive pipeline progress from what exists
-          setPipelineProgress({
-            extraction: !!data.results.extraction,
-            generation: !!data.results.use_cases,
-            evaluation: !!data.results.evaluated_use_cases,
-            ranking: !!data.results.ranking,
-          });
+        }
+
+        if (sourcesRes.ok) {
+          const data = await sourcesRes.json();
+          if (data.sources) setSources(data.sources);
         }
       } catch {
         // Silently fail -- panel shows empty states
       }
     }
 
-    fetchResults(); // Initial load
-    const interval = setInterval(fetchResults, 5000); // Poll every 5s
+    fetchData(); // Initial load
+    const interval = setInterval(fetchData, 5000); // Poll every 5s
     return () => clearInterval(interval);
   }, [clientId]);
 
   return (
-    <div className="flex flex-col h-screen">
-      {/* Shared Header */}
-      <header className="border-b border-border px-6 py-3 flex items-center gap-4">
-        <Link
-          href="/"
-          className="text-muted-foreground hover:text-foreground transition-colors"
-        >
-          <ArrowLeft size={20} />
-        </Link>
-        <h1 className="text-lg font-semibold">{clientName}</h1>
-        <Badge variant="secondary" className="text-xs">
-          {clientIndustry}
-        </Badge>
+    <div className="flex flex-col h-screen bg-background">
+      {/* Header */}
+      <header className="border-b border-border/50 bg-background/80 backdrop-blur-sm shrink-0 z-20">
+        <div className="px-4 lg:px-6 h-14 flex items-center gap-3">
+          {/* Back button */}
+          <Link
+            href="/"
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
+          >
+            <ArrowLeft size={18} />
+          </Link>
+
+          {/* Logo */}
+          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-primary to-primary/70 flex items-center justify-center shadow-sm shadow-primary/20">
+            <Sparkles className="w-4 h-4 text-primary-foreground" />
+          </div>
+
+          {/* Client info */}
+          <div className="flex items-center gap-3 min-w-0">
+            <h1 className="text-base font-semibold truncate">{clientName}</h1>
+            <Badge variant="secondary" className="text-xs shrink-0">
+              {clientIndustry}
+            </Badge>
+          </div>
+
+          {/* Spacer + Theme Toggle */}
+          <div className="ml-auto">
+            <ThemeToggle />
+          </div>
+        </div>
       </header>
 
-      {/* Split Layout: Chat + Panel */}
-      <div className="flex flex-1 overflow-hidden">
-        {/* Left: Chat (30%) */}
-        <div className="w-[30%] min-w-0 border-r border-border">
+      {/* Main Split Layout */}
+      <div className="flex flex-1 min-h-0 overflow-hidden">
+        {/* Left: Chat Panel (30%) */}
+        <div className="w-[30%] min-w-[320px] max-w-[480px] h-full min-h-0 border-r border-border/50 flex flex-col bg-background/50">
           <ChatView
             clientId={clientId}
             clientName={clientName}
@@ -83,10 +117,14 @@ export function ChatPanelLayout({ clientId, clientName, clientIndustry }: ChatPa
         </div>
 
         {/* Right: Results Panel (70%) */}
-        <div className="flex-1 min-w-0 overflow-hidden">
+        <div className="flex-1 min-w-0 min-h-0 h-full overflow-hidden bg-muted/20">
           <ResultsPanel
+            clientName={clientName}
+            clientIndustry={clientIndustry}
             extraction={extraction}
             rankedUseCases={rankedUseCases}
+            synthesis={synthesis}
+            sources={sources}
             pipelineProgress={pipelineProgress}
           />
         </div>

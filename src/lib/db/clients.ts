@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import { Client, CreateClientInput } from '@/types/client';
+import { Client, ClientWithBerater, CreateClientInput } from '@/types/client';
 import { PipelineResults } from '@/types/pipeline-results';
 
 // Pipeline status derived from results
@@ -20,25 +20,61 @@ export interface ClientWithStatus extends Client {
   nextStep: string;
 }
 
-export async function createClient(input: CreateClientInput): Promise<Client> {
+export async function createClient(
+  input: CreateClientInput,
+  assignedBeraterId?: string
+): Promise<Client> {
   const { data, error } = await supabase
     .from('clients')
-    .insert({ name: input.name, industry: input.industry })
+    .insert({
+      name: input.name,
+      industry: input.industry,
+      assigned_berater_id: assignedBeraterId ?? null,
+    })
     .select('*')
     .single();
 
   if (error) throw new Error(`Failed to create client: ${error.message}`);
+
+  // If primary contact provided, create contact entry
+  if (input.primaryContact && data) {
+    const { error: contactError } = await supabase
+      .from('contacts')
+      .insert({
+        client_id: data.id,
+        name: input.primaryContact.name,
+        role: input.primaryContact.role,
+        email: input.primaryContact.email,
+        is_primary: true,
+      });
+
+    if (contactError) {
+      console.error('Failed to create primary contact:', contactError);
+      // Don't fail the client creation for this
+    }
+  }
+
   return data as Client;
 }
 
-export async function listClients(): Promise<Client[]> {
+export async function listClients(): Promise<ClientWithBerater[]> {
+  // Query clients with berater join
   const { data, error } = await supabase
     .from('clients')
-    .select('*')
+    .select(`
+      *,
+      berater:berater!clients_assigned_berater_id_fkey(name)
+    `)
     .order('updated_at', { ascending: false });
 
   if (error) throw new Error(`Failed to list clients: ${error.message}`);
-  return (data ?? []) as Client[];
+
+  // Map to include berater_name
+  return (data ?? []).map((client) => ({
+    ...client,
+    berater_name: client.berater?.name ?? undefined,
+    berater: undefined, // Remove nested object
+  })) as ClientWithBerater[];
 }
 
 export async function getClient(id: string): Promise<Client> {
