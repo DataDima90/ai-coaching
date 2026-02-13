@@ -127,7 +127,7 @@ export default function ChatsPage() {
     if (session.client_id) {
       router.push(`/clients/${session.client_id}`);
     } else {
-      router.push('/');
+      router.push('/dashboard');
     }
   };
 

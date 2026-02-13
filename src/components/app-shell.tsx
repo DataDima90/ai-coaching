@@ -246,7 +246,7 @@ export function AppShell({ children, clientId, clientName, initialTab }: AppShel
       } else {
         // Navigate to dashboard
         setCurrentClientId(null);
-        router.push('/');
+        router.push('/dashboard');
       }
       // Don't dispatch to reducer for switch_client - the new page will handle it
       return;
@@ -306,7 +306,7 @@ export function AppShell({ children, clientId, clientName, initialTab }: AppShel
             {/* Left section: Logo + Chat Controls */}
             <div className="flex items-center gap-2">
               {/* Logo */}
-              <Link href="/" className="flex items-center gap-2.5 hover:opacity-80 transition-opacity">
+              <Link href="/dashboard" className="flex items-center gap-2.5 hover:opacity-80 transition-opacity">
                 <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-primary to-primary/70 flex items-center justify-center shadow-sm shadow-primary/20">
                   <Sparkles className="w-4 h-4 text-primary-foreground" />
                 </div>

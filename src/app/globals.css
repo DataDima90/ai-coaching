@@ -7,6 +7,12 @@
 /* ─── Override dark: variant to use class strategy (for next-themes) ── */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* ─── Global: clickable elements always show pointer cursor ── */
+button:not(:disabled),
+[role="button"]:not(:disabled) {
+  cursor: pointer;
+}
+
 
 /* ─── Light theme: Warm Nordic Consulting ───────────────── */
 

@@ -49,7 +49,7 @@ export default function AdminPage() {
         setCurrentBerater(berater);
 
         if (berater.role !== 'admin') {
-          router.push('/');
+          router.push('/dashboard');
         }
       } catch {
         router.push('/login');

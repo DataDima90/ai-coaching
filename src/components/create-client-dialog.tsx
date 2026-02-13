@@ -124,7 +124,7 @@ export function CreateClientDialog({
         <DialogHeader>
           <DialogTitle>Neues Kundenprojekt</DialogTitle>
           <DialogDescription>
-            Lege ein neues Kundenprojekt an, um mit der AI-gestuetzten Use-Case-Analyse zu beginnen.
+            Lege ein neues Kundenprojekt an — von der Erstaufnahme bis zur fertigen KI-Strategie.
           </DialogDescription>
         </DialogHeader>
 

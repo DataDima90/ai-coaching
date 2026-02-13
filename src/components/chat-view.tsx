@@ -222,7 +222,7 @@ export function ChatView({ clientId, clientName, hideHeader }: ChatViewProps) {
       {/* Header */}
       {!hideHeader && (
         <header className="border-b border-border px-6 py-4 flex items-center">
-          <Link href="/" className="text-muted-foreground hover:text-foreground mr-4">
+          <Link href="/dashboard" className="text-muted-foreground hover:text-foreground mr-4">
             <ArrowLeft size={20} />
           </Link>
           <div>

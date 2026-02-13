@@ -48,7 +48,7 @@ export async function updateSession(request: NextRequest) {
     // If user is logged in and trying to access login, redirect to home
     if (user && pathname === '/login') {
       const url = request.nextUrl.clone();
-      url.pathname = '/';
+      url.pathname = '/dashboard';
       return NextResponse.redirect(url);
     }
     return supabaseResponse;

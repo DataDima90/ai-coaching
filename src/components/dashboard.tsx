@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { Plus, Briefcase, TrendingUp, Users, Sparkles } from 'lucide-react';
+import { Plus, Briefcase, TrendingUp, Users, Sparkles, ArrowRight, ChevronRight } from 'lucide-react';
 import { ClientWithBerater } from '@/types/client';
 import { BeraterInfo } from '@/types/berater';
 import { ClientCard } from '@/components/client-card';
@@ -132,44 +132,27 @@ export function Dashboard() {
     return 'gerade eben';
   };
 
+  const isEmpty = clients.length === 0;
+
   return (
     <div className="h-full overflow-y-auto overflow-x-hidden elegant-scrollbar relative">
       {/* Main Content */}
       <main className="relative z-10 max-w-6xl mx-auto px-6 lg:px-8 py-8">
-        {clients.length === 0 ? (
-          /* Empty State */
-          <div className="flex flex-col items-center justify-center min-h-[60vh] text-center">
-            <div className="glass-card rounded-3xl p-12 border border-border shadow-xl max-w-lg opacity-0 animate-fade-up">
-              <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-primary/20 to-primary/5 flex items-center justify-center mx-auto mb-6">
-                <Briefcase className="w-8 h-8 text-primary" />
-              </div>
-              <h2 className="text-2xl font-semibold mb-3">Willkommen im Workspace</h2>
-              <p className="text-muted-foreground mb-8 leading-relaxed">
-                Erstelle dein erstes Kundenprojekt, um mit der AI-gestuetzten Use-Case-Analyse zu beginnen.
-              </p>
-              <Button
-                onClick={() => setShowCreateDialog(true)}
-                size="lg"
-                className="gap-2 shadow-lg shadow-primary/20 hover:shadow-primary/30 hover:scale-[1.02] active:scale-[0.98] transition-all"
-              >
-                <Plus className="w-5 h-5" />
-                Erstes Kundenprojekt anlegen
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <>
-            {/* Hero Section */}
-            <div className="mb-8 opacity-0 animate-fade-up">
-              <div className="flex items-end justify-between gap-4">
-                <div>
-                  <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight">
-                    {getGreeting()}
-                  </h1>
-                  <p className="text-muted-foreground mt-1 flex items-center gap-2 flex-wrap">
+        {/* Hero Section — always visible */}
+        <div className="mb-8 opacity-0 animate-fade-up">
+          <div className="flex items-end justify-between gap-4">
+            <div>
+              <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight">
+                {getGreeting()}{currentBerater?.name ? `, ${currentBerater.name.split(' ')[0]}` : ''}
+              </h1>
+              <p className="text-muted-foreground mt-1 flex items-center gap-2 flex-wrap">
+                {isEmpty ? (
+                  <span>Willkommen in deinem AI Consultant Workspace</span>
+                ) : (
+                  <>
                     <span className="inline-flex items-center gap-1.5">
                       <span className="w-1.5 h-1.5 rounded-full bg-primary" />
-                      {activeClients} aktive {activeClients === 1 ? 'Projekt' : 'Projekte'}
+                      {activeClients} {activeClients === 1 ? 'aktives Kundenprojekt' : 'aktive Kundenprojekte'}
                     </span>
                     {getLastActivity() && (
                       <>
@@ -177,86 +160,157 @@ export function Dashboard() {
                         <span>Letzte Aktivitaet {getLastActivity()}</span>
                       </>
                     )}
+                  </>
+                )}
+              </p>
+            </div>
+            <Button
+              onClick={() => setShowCreateDialog(true)}
+              className="gap-2 shadow-lg shadow-primary/20 hover:shadow-primary/30 hover:scale-[1.02] active:scale-[0.98] transition-all shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              <span className="hidden sm:inline">{isEmpty ? 'Kundenprojekt anlegen' : 'Neues Kundenprojekt'}</span>
+            </Button>
+          </div>
+        </div>
+
+        {/* Stats Bar — always visible */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
+          <button
+            onClick={() => !isEmpty && router.push('/dashboard/kundenprojekte')}
+            disabled={isEmpty}
+            className={cn(
+              'glass-card rounded-2xl p-5 border border-border opacity-0 animate-fade-up stagger-1 transition-all text-left group',
+              isEmpty
+                ? 'border-dashed'
+                : 'hover:border-primary/30 hover:shadow-md hover:shadow-primary/5 hover:scale-[1.01] active:scale-[0.99]'
+            )}
+          >
+            <div className="flex items-center gap-4">
+              <div className={cn('w-11 h-11 rounded-xl flex items-center justify-center shrink-0 transition-colors', isEmpty ? 'bg-primary/5' : 'bg-primary/10 group-hover:bg-primary/20')}>
+                <Users className={cn('w-5 h-5 transition-colors', isEmpty ? 'text-primary/40' : 'text-primary')} />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className={cn('text-2xl font-semibold tabular-nums', isEmpty && 'text-muted-foreground')}>{clients.length}</p>
+                <p className="text-sm text-muted-foreground">Alle Kundenprojekte</p>
+              </div>
+              {!isEmpty && (
+                <ChevronRight className="w-4 h-4 text-muted-foreground/0 group-hover:text-muted-foreground transition-all group-hover:translate-x-0.5" />
+              )}
+            </div>
+          </button>
+          <button
+            onClick={() => !isEmpty && router.push('/dashboard/kundenprojekte?filter=aktiv')}
+            disabled={isEmpty}
+            className={cn(
+              'glass-card rounded-2xl p-5 border border-border opacity-0 animate-fade-up stagger-2 transition-all text-left group',
+              isEmpty
+                ? 'border-dashed'
+                : 'hover:border-accent/50 hover:shadow-md hover:shadow-accent/5 hover:scale-[1.01] active:scale-[0.99]'
+            )}
+          >
+            <div className="flex items-center gap-4">
+              <div className={cn('w-11 h-11 rounded-xl flex items-center justify-center shrink-0 transition-colors', isEmpty ? 'bg-accent/30' : 'bg-accent group-hover:bg-accent/80')}>
+                <TrendingUp className={cn('w-5 h-5 transition-colors', isEmpty ? 'text-accent-foreground/40' : 'text-accent-foreground')} />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className={cn('text-2xl font-semibold tabular-nums', isEmpty && 'text-muted-foreground')}>{activeClients}</p>
+                <p className="text-sm text-muted-foreground">Aktive Kundenprojekte</p>
+              </div>
+              {!isEmpty && (
+                <ChevronRight className="w-4 h-4 text-muted-foreground/0 group-hover:text-muted-foreground transition-all group-hover:translate-x-0.5" />
+              )}
+            </div>
+          </button>
+          <button
+            onClick={() => !isEmpty && router.push('/dashboard/kundenprojekte?filter=abgeschlossen')}
+            disabled={isEmpty}
+            className={cn(
+              'glass-card rounded-2xl p-5 border border-border opacity-0 animate-fade-up stagger-3 transition-all text-left group',
+              isEmpty
+                ? 'border-dashed'
+                : 'hover:border-green-500/40 hover:shadow-md hover:shadow-green-500/5 hover:scale-[1.01] active:scale-[0.99]'
+            )}
+          >
+            <div className="flex items-center gap-4">
+              <div className={cn('w-11 h-11 rounded-xl flex items-center justify-center shrink-0 transition-colors', isEmpty ? 'bg-green-500/5 dark:bg-green-500/10' : 'bg-green-500/10 dark:bg-green-500/20 group-hover:bg-green-500/20 dark:group-hover:bg-green-500/30')}>
+                <Sparkles className={cn('w-5 h-5 transition-colors', isEmpty ? 'text-green-600/40 dark:text-green-400/40' : 'text-green-600 dark:text-green-400')} />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className={cn('text-2xl font-semibold tabular-nums', isEmpty && 'text-muted-foreground')}>{completedMilestones}</p>
+                <p className="text-sm text-muted-foreground">Abgeschlossene Kundenprojekte</p>
+              </div>
+              {!isEmpty && (
+                <ChevronRight className="w-4 h-4 text-muted-foreground/0 group-hover:text-muted-foreground transition-all group-hover:translate-x-0.5" />
+              )}
+            </div>
+          </button>
+        </div>
+
+        {/* Projects Section Header — always visible */}
+        <div className="flex items-center gap-3 mb-4 opacity-0 animate-fade-up stagger-4">
+          <h2 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">
+            Meine Kundenprojekte
+          </h2>
+          <div className="flex-1 h-px bg-border/50" />
+        </div>
+
+        {isEmpty ? (
+          /* Onboarding Card */
+          <div className="opacity-0 animate-fade-up stagger-5">
+            <button
+              onClick={() => setShowCreateDialog(true)}
+              className="w-full group glass-card rounded-2xl border-2 border-dashed border-border hover:border-primary/40 p-8 sm:p-10 transition-all hover:shadow-lg hover:shadow-primary/5 text-left"
+            >
+              <div className="flex flex-col sm:flex-row items-start gap-6">
+                <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-primary/20 to-primary/5 flex items-center justify-center shrink-0 group-hover:from-primary/30 group-hover:to-primary/10 transition-colors">
+                  <Briefcase className="w-7 h-7 text-primary" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h3 className="text-lg font-semibold mb-2 group-hover:text-primary transition-colors">
+                    Erstes Kundenprojekt starten
+                  </h3>
+                  <p className="text-muted-foreground leading-relaxed mb-4">
+                    Lege ein neues Kundenprojekt an — von der Erstaufnahme ueber Interviews
+                    und Workshops bis hin zur fertigen KI-Strategie und Roadmap.
+                    Dein AI Consultant unterstuetzt dich dabei in jeder Phase.
                   </p>
-                </div>
-                <Button
-                  onClick={() => setShowCreateDialog(true)}
-                  className="gap-2 shadow-lg shadow-primary/20 hover:shadow-primary/30 hover:scale-[1.02] active:scale-[0.98] transition-all shrink-0"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span className="hidden sm:inline">Neues Kundenprojekt</span>
-                </Button>
-              </div>
-            </div>
-
-            {/* Stats Bar */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
-              <div className="glass-card rounded-2xl p-5 border border-border opacity-0 animate-fade-up stagger-1 hover:border-primary/30 transition-colors">
-                <div className="flex items-center gap-4">
-                  <div className="w-11 h-11 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
-                    <Users className="w-5 h-5 text-primary" />
-                  </div>
-                  <div>
-                    <p className="text-2xl font-semibold tabular-nums">{clients.length}</p>
-                    <p className="text-sm text-muted-foreground">Kundenprojekte gesamt</p>
-                  </div>
+                  <span className="inline-flex items-center gap-2 text-sm font-medium text-primary group-hover:gap-3 transition-all">
+                    Kundenprojekt anlegen
+                    <ArrowRight className="w-4 h-4" />
+                  </span>
                 </div>
               </div>
-              <div className="glass-card rounded-2xl p-5 border border-border opacity-0 animate-fade-up stagger-2 hover:border-accent/50 transition-colors">
-                <div className="flex items-center gap-4">
-                  <div className="w-11 h-11 rounded-xl bg-accent flex items-center justify-center shrink-0">
-                    <TrendingUp className="w-5 h-5 text-accent-foreground" />
+            </button>
+          </div>
+        ) : (
+          <>
+            {/* My Projects */}
+            {meineKundenprojekte.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 mb-10">
+                {meineKundenprojekte.map((client, index) => (
+                  <div
+                    key={client.id}
+                    className={cn(
+                      'opacity-0 animate-fade-up',
+                      index === 0 && 'stagger-5',
+                      index === 1 && 'stagger-6',
+                      index > 1 && 'stagger-6'
+                    )}
+                    style={index > 1 ? { animationDelay: `${0.3 + (index - 1) * 0.05}s` } : undefined}
+                  >
+                    <ClientCard
+                      client={client}
+                      onNavigate={handleClientSelect}
+                      isFeatured={client.id === featuredClientId}
+                    />
                   </div>
-                  <div>
-                    <p className="text-2xl font-semibold tabular-nums">{activeClients}</p>
-                    <p className="text-sm text-muted-foreground">Aktive Projekte</p>
-                  </div>
-                </div>
+                ))}
               </div>
-              <div className="glass-card rounded-2xl p-5 border border-border opacity-0 animate-fade-up stagger-3 hover:border-green-500/40 transition-colors">
-                <div className="flex items-center gap-4">
-                  <div className="w-11 h-11 rounded-xl bg-green-500/10 dark:bg-green-500/20 flex items-center justify-center shrink-0">
-                    <Sparkles className="w-5 h-5 text-green-600 dark:text-green-400" />
-                  </div>
-                  <div>
-                    <p className="text-2xl font-semibold tabular-nums">{completedMilestones}</p>
-                    <p className="text-sm text-muted-foreground">Abgeschlossen</p>
-                  </div>
-                </div>
+            ) : (
+              <div className="glass-card rounded-2xl border border-dashed border-border p-6 mb-10 text-center opacity-0 animate-fade-up stagger-5">
+                <p className="text-muted-foreground text-sm">Noch keine Kundenprojekte zugewiesen</p>
               </div>
-            </div>
-
-            {/* My Projects Section */}
-            {meineKundenprojekte.length > 0 && (
-              <>
-                <div className="flex items-center gap-3 mb-4 opacity-0 animate-fade-up stagger-4">
-                  <h2 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">
-                    Meine Kundenprojekte
-                  </h2>
-                  <div className="flex-1 h-px bg-border/50" />
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 mb-10">
-                  {meineKundenprojekte.map((client, index) => (
-                    <div
-                      key={client.id}
-                      className={cn(
-                        'opacity-0 animate-fade-up',
-                        index === 0 && 'stagger-5',
-                        index === 1 && 'stagger-6',
-                        index > 1 && 'stagger-6'
-                      )}
-                      style={index > 1 ? { animationDelay: `${0.3 + (index - 1) * 0.05}s` } : undefined}
-                    >
-                      <ClientCard
-                        client={client}
-                        onNavigate={handleClientSelect}
-                        isFeatured={client.id === featuredClientId}
-                      />
-                    </div>
-                  ))}
-                </div>
-              </>
             )}
 
             {/* All Projects Section (read-only) */}

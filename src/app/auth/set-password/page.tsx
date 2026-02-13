@@ -77,7 +77,7 @@ export default function SetPasswordPage() {
 
       // Redirect to dashboard after short delay
       setTimeout(() => {
-        router.push('/');
+        router.push('/dashboard');
         router.refresh();
       }, 1500);
     } catch (err) {

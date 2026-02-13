@@ -21,7 +21,7 @@ export default async function ClientPage({
       <div className="flex items-center justify-center min-h-screen">
         <div className="text-center">
           <h1 className="text-2xl font-bold mb-2">Client not found</h1>
-          <Link href="/" className="text-primary hover:underline">Back to Dashboard</Link>
+          <Link href="/dashboard" className="text-primary hover:underline">Back to Dashboard</Link>
         </div>
       </div>
     );

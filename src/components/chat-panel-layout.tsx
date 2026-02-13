@@ -79,7 +79,7 @@ export function ChatPanelLayout({ clientId, clientName, clientIndustry }: ChatPa
         <div className="px-4 lg:px-6 h-14 flex items-center gap-3">
           {/* Back button */}
           <Link
-            href="/"
+            href="/dashboard"
             className="w-8 h-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
           >
             <ArrowLeft size={18} />
