@@ -9,11 +9,14 @@ import { PanelTab } from '@/types/panel-control';
 import { useAppShell } from '@/components/app-shell';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
   Check, Circle, LayoutDashboard, Search, Lightbulb,
   Puzzle, Map, Package, Database, FileText, Building2,
   ChevronDown, ChevronUp, Sparkles, Target, TrendingUp,
+  Users, Mic, ClipboardList, Globe, File, Trash2, MessageSquare, Plus,
 } from 'lucide-react';
+import { InlineSourceInput } from '@/components/inline-source-input';
 
 // ─── Tab types ────────────────────────────────────────────
 
@@ -72,12 +75,14 @@ function priorityBorderColor(priority: 1 | 2 | 3) {
 // ─── Main Component ───────────────────────────────────────
 
 export interface ResultsPanelProps {
+  clientId: string;
   clientName: string;
-  clientIndustry: string;
+  clientIndustry: string | null;
   extraction: ExtractionResult | null;
   rankedUseCases: RankedUseCase[] | null;
   synthesis: StrategicSynthesis | null;
   sources: ClientSource[];
+  onSourcesChange?: () => void;
   pipelineProgress: {
     extraction: boolean;
     generation: boolean;
@@ -87,7 +92,7 @@ export interface ResultsPanelProps {
   };
 }
 
-export function ResultsPanel({ clientName, clientIndustry, extraction, rankedUseCases, synthesis, sources, pipelineProgress }: ResultsPanelProps) {
+export function ResultsPanel({ clientId, clientName, clientIndustry, extraction, rankedUseCases, synthesis, sources, onSourcesChange, pipelineProgress }: ResultsPanelProps) {
   const [activeSection, setActiveSection] = useState<Section>('uebersicht');
   const { panelState, dispatchPanelEvent } = useAppShell();
 
@@ -137,7 +142,7 @@ export function ResultsPanel({ clientName, clientIndustry, extraction, rankedUse
       case 'loesungen': return true;
       case 'roadmap': return true;
       case 'artefakte': return true;
-      case 'quellen': return sources.length === 0;
+      case 'quellen': return false;
       default: return false;
     }
   }
@@ -279,7 +284,7 @@ export function ResultsPanel({ clientName, clientIndustry, extraction, rankedUse
             />
           )}
           {activeSection === 'quellen' && (
-            <QuellenSection sources={sources} />
+            <QuellenSection sources={sources} clientId={clientId} clientName={clientName} onSourcesChange={onSourcesChange} />
           )}
         </div>
       </div>
@@ -298,7 +303,7 @@ function UebersichtSection({
   onNavigate,
 }: {
   clientName: string;
-  clientIndustry: string;
+  clientIndustry: string | null;
   extraction: ExtractionResult | null;
   synthesis: StrategicSynthesis | null;
   topFive: RankedUseCase[];
@@ -1132,67 +1137,286 @@ function complexityLabel(score: number): string {
 
 // ─── Tab 7: Quellen ───────────────────────────────────────
 
-const SOURCE_TYPE_LABELS: Record<string, string> = {
-  transcript: 'Transkript',
-  questionnaire: 'Fragebogen',
-  research: 'Research',
-  document: 'Dokument',
-  other: 'Sonstiges',
+const SOURCE_TYPE_CONFIG: Record<string, {
+  label: string;
+  labelPlural: string;
+  chatLabel: string;
+  placeholder: string;
+  color: string;
+  icon: typeof Mic;
+  iconColor: string;
+}> = {
+  transcript: {
+    label: 'Interview',
+    labelPlural: 'Interviews',
+    chatLabel: 'Interview-Transkript',
+    placeholder: 'Transkript hier einfuegen oder Datei ablegen...',
+    color: 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20',
+    icon: Mic,
+    iconColor: 'text-purple-500 dark:text-purple-400',
+  },
+  questionnaire: {
+    label: 'Fragebogen',
+    labelPlural: 'Frageboegen',
+    chatLabel: 'Fragebogen',
+    placeholder: 'Fragebogen-Antworten hier einfuegen oder Datei ablegen...',
+    color: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20',
+    icon: ClipboardList,
+    iconColor: 'text-blue-500 dark:text-blue-400',
+  },
+  research: {
+    label: 'Research',
+    labelPlural: 'Research',
+    chatLabel: 'Recherche-Dokument',
+    placeholder: 'Recherche hier einfuegen oder Datei ablegen...',
+    color: 'bg-green-500/10 text-green-600 dark:text-green-400 border-green-500/20',
+    icon: Globe,
+    iconColor: 'text-green-500 dark:text-green-400',
+  },
+  document: {
+    label: 'Dokument',
+    labelPlural: 'Dokumente',
+    chatLabel: 'Dokument',
+    placeholder: 'Dokument-Inhalt hier einfuegen oder Datei ablegen...',
+    color: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20',
+    icon: FileText,
+    iconColor: 'text-amber-500 dark:text-amber-400',
+  },
+  other: {
+    label: 'Sonstiges',
+    labelPlural: 'Sonstiges',
+    chatLabel: 'Datei',
+    placeholder: 'Inhalt hier einfuegen oder Datei ablegen...',
+    color: 'bg-muted text-muted-foreground',
+    icon: File,
+    iconColor: 'text-muted-foreground',
+  },
 };
 
-const SOURCE_TYPE_COLORS: Record<string, string> = {
-  transcript: 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20',
-  questionnaire: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20',
-  research: 'bg-green-500/10 text-green-600 dark:text-green-400 border-green-500/20',
-  document: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20',
-  other: 'bg-muted text-muted-foreground',
-};
+// Stable display order for source type groups
+const SOURCE_TYPE_ORDER: string[] = ['transcript', 'questionnaire', 'research', 'document', 'other'];
 
-function QuellenSection({ sources }: { sources: ClientSource[] }) {
-  if (sources.length === 0) {
-    return <EmptyState icon={Database} text="Noch keine Quellen vorhanden. Transkripte werden automatisch gespeichert wenn die Extraktion laeuft." />;
+function QuellenSection({ sources, clientId, clientName, onSourcesChange }: { sources: ClientSource[]; clientId: string; clientName: string; onSourcesChange?: () => void }) {
+  // Group sources by type
+  const grouped: Record<string, ClientSource[]> = {};
+  for (const source of sources) {
+    if (!grouped[source.type]) grouped[source.type] = [];
+    grouped[source.type].push(source);
   }
 
+  // Aggregate extraction stats across all sources
+  const totalExtractionResults = sources.reduce(
+    (acc, s) => {
+      const er = s.metadata?.extraction_results as { pain_points?: number; processes?: number; opportunities?: number } | undefined;
+      if (er) {
+        acc.pain_points += er.pain_points ?? 0;
+        acc.processes += er.processes ?? 0;
+        acc.opportunities += er.opportunities ?? 0;
+        acc.analyzedCount += 1;
+      }
+      return acc;
+    },
+    { pain_points: 0, processes: 0, opportunities: 0, analyzedCount: 0 }
+  );
+
   return (
-    <div className="space-y-4 animate-fade-up">
-      <SectionHeader title="Quellen" count={sources.length} />
-      {sources.map((source) => (
-        <SourceCard key={source.id} source={source} />
+    <div className="space-y-6 animate-fade-up">
+      {/* Summary header */}
+      <div>
+        <SectionHeader title="Quellen" count={sources.length} />
+        {sources.length === 0 ? (
+          <div className="flex items-start gap-3 mt-3 p-3 rounded-xl bg-primary/5 border border-primary/10">
+            <MessageSquare size={16} className="text-primary shrink-0 mt-0.5" />
+            <p className="text-sm text-muted-foreground">
+              Sag ORION im Chat: <span className="text-foreground font-medium">&quot;Hier ist mein Transkript von [Kunde]&quot;</span> — er speichert die Quelle und fragt, ob er analysieren soll.
+            </p>
+          </div>
+        ) : (
+          <div className="flex flex-wrap gap-3 mt-3">
+            {SOURCE_TYPE_ORDER.filter((type) => grouped[type]).map((type) => {
+              const config = SOURCE_TYPE_CONFIG[type] ?? SOURCE_TYPE_CONFIG.other;
+              const count = grouped[type].length;
+              const Icon = config.icon;
+              return (
+                <div key={type} className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border ${config.color}`}>
+                  <Icon size={12} />
+                  {count} {count === 1 ? config.label : config.labelPlural}
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {totalExtractionResults.analyzedCount > 0 && (
+          <div className="flex items-center gap-1.5 text-xs text-primary/70 mt-2">
+            <Sparkles size={12} className="shrink-0" />
+            <span>
+              Gesamt: {totalExtractionResults.pain_points} Pain Points, {totalExtractionResults.processes} Prozesse, {totalExtractionResults.opportunities} Chancen
+              {totalExtractionResults.analyzedCount < sources.length && (
+                <span className="text-muted-foreground"> ({totalExtractionResults.analyzedCount} von {sources.length} analysiert)</span>
+              )}
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* ALL source type groups — always show all 5 */}
+      {SOURCE_TYPE_ORDER.map((type) => (
+        <SourceTypeGroup
+          key={type}
+          type={type}
+          sources={grouped[type] ?? []}
+          clientId={clientId}
+          clientName={clientName}
+          onSourcesChange={onSourcesChange}
+        />
       ))}
     </div>
   );
 }
 
-function SourceCard({ source }: { source: ClientSource }) {
+function SourceTypeGroup({ type, sources, clientId, clientName, onSourcesChange }: { type: string; sources: ClientSource[]; clientId: string; clientName: string; onSourcesChange?: () => void }) {
+  const [showInlineInput, setShowInlineInput] = useState(false);
+  const config = SOURCE_TYPE_CONFIG[type] ?? SOURCE_TYPE_CONFIG.other;
+  const Icon = config.icon;
+  const isEmpty = sources.length === 0;
+
+  return (
+    <div>
+      {/* Section header */}
+      <div className="flex items-center gap-2 mb-3">
+        <Icon size={14} className={config.iconColor} />
+        <h3 className="text-sm font-medium text-foreground/80">
+          {isEmpty ? config.label : (sources.length === 1 ? config.label : config.labelPlural)}
+        </h3>
+        <span className="text-xs text-muted-foreground">({sources.length})</span>
+        {/* Add button when sources already exist */}
+        {!isEmpty && !showInlineInput && (
+          <button
+            onClick={() => setShowInlineInput(true)}
+            className="ml-auto text-muted-foreground/50 hover:text-primary p-1 rounded-md hover:bg-primary/5 transition-colors"
+            title={`${config.chatLabel} hinzufuegen`}
+          >
+            <Plus size={14} />
+          </button>
+        )}
+      </div>
+
+      {/* Source cards */}
+      {!isEmpty && (
+        <div className="space-y-3 ml-0.5">
+          {sources.map((source) => (
+            <SourceCard key={source.id} source={source} clientId={clientId} onDeleted={onSourcesChange} />
+          ))}
+        </div>
+      )}
+
+      {/* Inline input (expanded) */}
+      {showInlineInput && (
+        <div className={!isEmpty ? 'mt-3' : undefined}>
+          <InlineSourceInput
+            sourceTypeLabel={config.chatLabel}
+            sourceType={type}
+            clientName={clientName}
+            placeholder={config.placeholder}
+            onClose={() => setShowInlineInput(false)}
+          />
+        </div>
+      )}
+
+      {/* Empty state — clickable card to open inline input */}
+      {isEmpty && !showInlineInput && (
+        <button
+          onClick={() => setShowInlineInput(true)}
+          className="w-full rounded-xl border border-dashed border-border/40 p-4 flex items-center gap-3 hover:border-primary/40 hover:bg-primary/5 transition-all cursor-pointer group text-left"
+        >
+          <div className="w-8 h-8 rounded-lg bg-muted/50 group-hover:bg-primary/10 flex items-center justify-center shrink-0 transition-colors">
+            <Plus size={14} className={`${config.iconColor} opacity-50 group-hover:opacity-100 transition-opacity`} />
+          </div>
+          <p className="text-xs text-muted-foreground group-hover:text-foreground/70 transition-colors">
+            {config.chatLabel} hinzufuegen
+          </p>
+        </button>
+      )}
+    </div>
+  );
+}
+
+function SourceCard({ source, clientId, onDeleted }: { source: ClientSource; clientId: string; onDeleted?: () => void }) {
   const [isExpanded, setIsExpanded] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const lines = source.content.split('\n');
-  const wordCount = source.content.split(/\s+/).length;
   const previewLines = 6;
   const preview = lines.slice(0, previewLines).join('\n');
 
+  const meta = source.metadata;
+  const config = SOURCE_TYPE_CONFIG[source.type] ?? SOURCE_TYPE_CONFIG.other;
+  const TypeIcon = config.icon;
+  const status = meta?.status as string | undefined;
+  const isAnalyzing = status === 'analyzing';
+
+  const handleDelete = async () => {
+    setIsDeleting(true);
+    try {
+      const res = await fetch(`/api/clients/${clientId}/sources/${source.id}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error('Loeschen fehlgeschlagen');
+      onDeleted?.();
+    } catch {
+      setIsDeleting(false);
+      setShowDeleteConfirm(false);
+    }
+  };
+
   return (
-    <Card id={`source-${source.id}`} className="glass-card border-border/50 overflow-hidden">
+    <Card id={`source-${source.id}`} className={`glass-card border-border/50 overflow-hidden transition-opacity ${isDeleting ? 'opacity-40' : ''}`}>
       <CardHeader
         className="cursor-pointer hover:bg-muted/20 transition-colors"
         onClick={() => setIsExpanded(!isExpanded)}
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
-              <FileText size={16} className="text-primary" />
+            <div className={`w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center shrink-0`}>
+              <TypeIcon size={16} className={config.iconColor} />
             </div>
             <CardTitle className="text-base font-medium truncate">{source.name}</CardTitle>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <Badge className={SOURCE_TYPE_COLORS[source.type] ?? SOURCE_TYPE_COLORS.other}>
-              {SOURCE_TYPE_LABELS[source.type] ?? source.type}
-            </Badge>
-            {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          <div className="flex items-center gap-1 shrink-0">
+            {isAnalyzing && (
+              <Badge className="bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20 animate-pulse mr-1">
+                Analyse...
+              </Badge>
+            )}
+            {!showDeleteConfirm && (
+              <button
+                onClick={(e) => { e.stopPropagation(); setShowDeleteConfirm(true); }}
+                className="text-muted-foreground/30 hover:text-destructive p-1.5 rounded-lg hover:bg-destructive/10 transition-colors"
+                title="Quelle loeschen"
+              >
+                <Trash2 size={14} />
+              </button>
+            )}
+            {isExpanded ? <ChevronUp size={14} className="text-muted-foreground" /> : <ChevronDown size={14} className="text-muted-foreground" />}
           </div>
         </div>
-        <div className="text-xs text-muted-foreground mt-1 ml-12">
-          {wordCount.toLocaleString()} Woerter &middot; {lines.length} Zeilen &middot; {new Date(source.created_at).toLocaleDateString('de-DE')}
-        </div>
+
+        {/* Inline delete confirmation */}
+        {showDeleteConfirm && (
+          <div
+            className="flex items-center gap-2 mt-2 ml-12 p-2 bg-destructive/5 border border-destructive/20 rounded-lg"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <span className="text-xs text-destructive flex-1">Quelle endgueltig loeschen?</span>
+            <Button variant="ghost" size="sm" className="h-6 text-xs" onClick={() => setShowDeleteConfirm(false)} disabled={isDeleting}>
+              Abbrechen
+            </Button>
+            <Button variant="destructive" size="sm" className="h-6 text-xs" onClick={handleDelete} disabled={isDeleting}>
+              {isDeleting ? 'Loescht...' : 'Loeschen'}
+            </Button>
+          </div>
+        )}
+
+        {/* Type-specific metadata */}
+        <SourceMetadata source={source} />
       </CardHeader>
       <CardContent className={isExpanded ? '' : 'pt-0'}>
         <pre className={`text-xs text-muted-foreground whitespace-pre-wrap font-mono ${isExpanded ? 'max-h-96 overflow-y-auto elegant-scrollbar' : ''}`}>
@@ -1207,6 +1431,118 @@ function SourceCard({ source }: { source: ClientSource }) {
         </pre>
       </CardContent>
     </Card>
+  );
+}
+
+/** Renders type-specific metadata for a source card */
+function SourceMetadata({ source }: { source: ClientSource }) {
+  const meta = source.metadata;
+  const extractionResults = meta?.extraction_results as {
+    pain_points?: number;
+    processes?: number;
+    opportunities?: number;
+    summary?: string;
+  } | undefined;
+
+  if (source.type === 'transcript') {
+    // Interview-specific: speakers, duration, language, extraction results
+    const speakers = meta?.speakers as string[] | undefined;
+    const duration = meta?.estimated_duration_minutes as number | undefined;
+    const explicitDuration = meta?.explicit_duration as string | undefined;
+    const interviewDate = meta?.interview_date as string | undefined;
+    const lang = meta?.language as string | undefined;
+
+    return (
+      <div className="ml-12 mt-1 space-y-1">
+        <div className="text-xs text-muted-foreground">
+          {interviewDate ?? new Date(source.created_at).toLocaleDateString('de-DE')}
+          {duration ? (
+            <span> &middot; ~{duration} Min.</span>
+          ) : explicitDuration ? (
+            <span> &middot; {explicitDuration}</span>
+          ) : null}
+          {lang && lang !== 'unknown' && (
+            <span> &middot; {lang === 'de' ? 'Deutsch' : 'Englisch'}</span>
+          )}
+        </div>
+        {speakers && speakers.length > 0 && (
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Users size={12} className="text-purple-500 dark:text-purple-400 shrink-0" />
+            <span>{speakers.join(', ')}</span>
+          </div>
+        )}
+        {extractionResults && (
+          <div className="flex items-center gap-1.5 text-xs text-primary/70">
+            <Sparkles size={12} className="shrink-0" />
+            <span>{extractionResults.pain_points ?? 0} Pain Points, {extractionResults.processes ?? 0} Prozesse, {extractionResults.opportunities ?? 0} Chancen</span>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (source.type === 'questionnaire') {
+    // Questionnaire-specific: respondent, completion date
+    const respondent = meta?.respondent as string | undefined;
+    const completedAt = meta?.completed_at as string | undefined;
+    const sections = meta?.sections_count as number | undefined;
+
+    return (
+      <div className="ml-12 mt-1 space-y-1">
+        <div className="text-xs text-muted-foreground">
+          {completedAt ?? new Date(source.created_at).toLocaleDateString('de-DE')}
+          {sections && <span> &middot; {sections} Abschnitte</span>}
+        </div>
+        {respondent && (
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Users size={12} className="text-blue-500 dark:text-blue-400 shrink-0" />
+            <span>{respondent}</span>
+          </div>
+        )}
+        {extractionResults && (
+          <div className="flex items-center gap-1.5 text-xs text-primary/70">
+            <Sparkles size={12} className="shrink-0" />
+            <span>{extractionResults.pain_points ?? 0} Pain Points, {extractionResults.processes ?? 0} Prozesse, {extractionResults.opportunities ?? 0} Chancen</span>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (source.type === 'research') {
+    // Research-specific: topic, source URL
+    const topic = meta?.topic as string | undefined;
+    const sourceUrl = meta?.source_url as string | undefined;
+
+    return (
+      <div className="ml-12 mt-1 space-y-1">
+        <div className="text-xs text-muted-foreground">
+          {new Date(source.created_at).toLocaleDateString('de-DE')}
+          {topic && <span> &middot; {topic}</span>}
+        </div>
+        {sourceUrl && (
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Globe size={12} className="text-green-500 dark:text-green-400 shrink-0" />
+            <span className="truncate">{sourceUrl}</span>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // Default: just date
+  return (
+    <div className="ml-12 mt-1">
+      <div className="text-xs text-muted-foreground">
+        {new Date(source.created_at).toLocaleDateString('de-DE')}
+      </div>
+      {extractionResults && (
+        <div className="flex items-center gap-1.5 text-xs text-primary/70 mt-1">
+          <Sparkles size={12} className="shrink-0" />
+          <span>{extractionResults.pain_points ?? 0} Pain Points, {extractionResults.processes ?? 0} Prozesse, {extractionResults.opportunities ?? 0} Chancen</span>
+        </div>
+      )}
+    </div>
   );
 }
 

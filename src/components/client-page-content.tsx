@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { AppShell } from '@/components/app-shell';
+import { useState, useEffect, useCallback } from 'react';
+import { useAppShell } from '@/components/app-shell';
 import { ResultsPanel } from '@/components/results-panel';
 import { ExtractionResult } from '@/types/insights';
 import { RankedUseCase } from '@/types/pipeline';
@@ -12,11 +12,12 @@ import type { PanelTab } from '@/types/panel-control';
 interface ClientPageContentProps {
   clientId: string;
   clientName: string;
-  clientIndustry: string;
+  clientIndustry: string | null;
   initialTab?: PanelTab;
 }
 
 export function ClientPageContent({ clientId, clientName, clientIndustry, initialTab }: ClientPageContentProps) {
+  const { setClientContext, dispatchPanelEvent } = useAppShell();
   const [extraction, setExtraction] = useState<ExtractionResult | null>(null);
   const [rankedUseCases, setRankedUseCases] = useState<RankedUseCase[] | null>(null);
   const [synthesis, setSynthesis] = useState<StrategicSynthesis | null>(null);
@@ -28,6 +29,31 @@ export function ClientPageContent({ clientId, clientName, clientIndustry, initia
     ranking: boolean;
     synthesis: boolean;
   }>({ extraction: false, generation: false, evaluation: false, ranking: false, synthesis: false });
+
+  // Set client context in AppShell (replaces passing props to AppShell)
+  useEffect(() => {
+    setClientContext(clientId, clientName);
+  }, [clientId, clientName, setClientContext]);
+
+  // Set initial tab if provided via URL
+  useEffect(() => {
+    if (initialTab) {
+      dispatchPanelEvent({ type: 'navigate_tab', tab: initialTab });
+    }
+  }, [initialTab, dispatchPanelEvent]);
+
+  // Immediate refetch for sources (called after upload/delete)
+  const refreshSources = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/clients/${clientId}/sources`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.sources) setSources(data.sources);
+      }
+    } catch {
+      // Silently fail
+    }
+  }, [clientId]);
 
   // Poll for results + sources
   useEffect(() => {
@@ -71,16 +97,16 @@ export function ClientPageContent({ clientId, clientName, clientIndustry, initia
   }, [clientId]);
 
   return (
-    <AppShell clientId={clientId} clientName={clientName} initialTab={initialTab}>
-      <ResultsPanel
-        clientName={clientName}
-        clientIndustry={clientIndustry}
-        extraction={extraction}
-        rankedUseCases={rankedUseCases}
-        synthesis={synthesis}
-        sources={sources}
-        pipelineProgress={pipelineProgress}
-      />
-    </AppShell>
+    <ResultsPanel
+      clientId={clientId}
+      clientName={clientName}
+      clientIndustry={clientIndustry}
+      extraction={extraction}
+      rankedUseCases={rankedUseCases}
+      synthesis={synthesis}
+      sources={sources}
+      onSourcesChange={refreshSources}
+      pipelineProgress={pipelineProgress}
+    />
   );
 }

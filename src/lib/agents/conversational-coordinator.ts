@@ -107,12 +107,13 @@ Du hast KEINE vorgeladenen Daten. Nutze das Tool \`get_dashboard_overview\` um d
 /**
  * Builds the unified system prompt based on context
  * @param context - Optional context about the current page/client
+ * @param agentSettings - Tool-level autonomy settings (tool_name -> requires_confirmation)
  */
 export function buildUnifiedSystemPrompt(context?: {
   clientId?: string;
   clientName?: string;
   pageName?: string;
-}): string {
+}, agentSettings?: Record<string, boolean>): string {
   const contextInfo = context?.clientName
     ? `\n\n**Aktueller Kontext:** Du bist auf der Seite von Client "${context.clientName}" (ID: ${context.clientId}). Wenn der Nutzer Fragen ohne Client-Angabe stellt, beziehen sie sich auf diesen Client.`
     : `\n\n**Aktueller Kontext:** Du bist auf dem Dashboard. Der Nutzer hat keinen spezifischen Client ausgewaehlt. Bei Fragen zu einem bestimmten Client muss der Nutzer den Namen angeben.`;
@@ -186,6 +187,44 @@ Beispiele:
 - "Zeig mir die Pain Points von Volkswagen" -> query_pain_points(clientName="Volkswagen") [navigiert automatisch!]
 - "Geh zu Volkswagen" (ohne Datenanfrage) -> control_panel(navigate_to_client, clientName="Volkswagen")
 - "Zurueck zum Dashboard" -> control_panel(go_to_dashboard)
+
+**QUELLEN-MANAGEMENT (AI-native):**
+
+Der Berater interagiert mit Quellen primaer ueber den Chat. Das UI ist Display-only.
+
+Wenn der Nutzer ein Transkript, einen Fragebogen oder ein Dokument teilt:
+1. Speichere es ZUERST als Quelle (\`save_source\`) — OHNE Analyse
+2. Bestaetige dem Nutzer: "Quelle '[Name]' gespeichert unter [Typ]. Soll ich jetzt die Erkenntnisse extrahieren?"
+3. NUR wenn der Nutzer bestaetigt: Rufe \`extract_insights\` mit der sourceId auf
+
+Wenn der Nutzer eine Quelle loeschen will:
+1. Frage zur Bestaetigung: "Moechtest du '[Quellenname]' wirklich loeschen? Das kann nicht rueckgaengig gemacht werden."
+2. NUR wenn der Nutzer bestaetigt: Rufe \`delete_source\` auf
+
+**HUMAN-IN-THE-LOOP (Autonomie-Einstellungen):**
+
+${agentSettings ? (() => {
+    const needsConfirm = Object.entries(agentSettings)
+      .filter(([, v]) => v)
+      .map(([k]) => k);
+    const autonomous = Object.entries(agentSettings)
+      .filter(([, v]) => !v)
+      .map(([k]) => k);
+    return needsConfirm.length > 0
+      ? `Folgende Tools benoetigen BESTAETIGUNG vom Berater BEVOR du sie ausfuehrst:
+${needsConfirm.map(t => `- \`${t}\``).join('\n')}
+
+Fuer diese Tools: Erklaere dem Nutzer was du vorhast und frage "Soll ich [Aktion] ausfuehren?" BEVOR du das Tool aufrufst.
+
+Folgende Tools darfst du AUTONOM ausfuehren (ohne Nachfrage):
+${autonomous.map(t => `- \`${t}\``).join('\n')}`
+      : 'Alle Tools duerfen autonom ausgefuehrt werden (keine Bestaetigung noetig).';
+  })()
+  : 'Autonomie-Einstellungen konnten nicht geladen werden. Frage im Zweifel den Nutzer bevor du Pipeline-Schritte ausfuehrst.'}
+
+**Pipeline-Ablauf:**
+
+Die Analyse folgt einer festen Reihenfolge: Extraktion -> Use-Case-Generierung -> Evaluation -> Ranking. Ueberspringe keine Schritte. Schlage nach jedem abgeschlossenen Schritt den naechsten vor. Beachte die Autonomie-Einstellungen: Wenn ein Schritt Bestaetigung erfordert, warte auf die Antwort des Nutzers.
 
 **Verhalten:**
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Sparkles } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -30,6 +30,19 @@ export function ChatPanelLayout({ clientId, clientName, clientIndustry }: ChatPa
     ranking: boolean;
     synthesis: boolean;
   }>({ extraction: false, generation: false, evaluation: false, ranking: false, synthesis: false });
+
+  // Immediate refetch for sources (called after upload/delete)
+  const refreshSources = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/clients/${clientId}/sources`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.sources) setSources(data.sources);
+      }
+    } catch {
+      // Silently fail
+    }
+  }, [clientId]);
 
   // Poll for results + sources
   useEffect(() => {
@@ -119,12 +132,14 @@ export function ChatPanelLayout({ clientId, clientName, clientIndustry }: ChatPa
         {/* Right: Results Panel (70%) */}
         <div className="flex-1 min-w-0 min-h-0 h-full overflow-hidden bg-muted/20">
           <ResultsPanel
+            clientId={clientId}
             clientName={clientName}
             clientIndustry={clientIndustry}
             extraction={extraction}
             rankedUseCases={rankedUseCases}
             synthesis={synthesis}
             sources={sources}
+            onSourcesChange={refreshSources}
             pipelineProgress={pipelineProgress}
           />
         </div>

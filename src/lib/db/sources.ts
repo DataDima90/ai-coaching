@@ -47,3 +47,39 @@ export async function getSource(id: string): Promise<ClientSource | null> {
   if (error) throw new Error(`Failed to get source: ${error.message}`);
   return data as ClientSource | null;
 }
+
+/**
+ * Merges new metadata fields into an existing source's metadata (JSONB merge).
+ * Existing fields are preserved; new fields are added or overwritten.
+ */
+export async function updateSourceMetadata(
+  sourceId: string,
+  newMetadata: Record<string, unknown>
+): Promise<void> {
+  // First read current metadata, then merge
+  const { data: current, error: readError } = await supabase
+    .from('client_sources')
+    .select('metadata')
+    .eq('id', sourceId)
+    .single();
+
+  if (readError) throw new Error(`Failed to read source metadata: ${readError.message}`);
+
+  const merged = { ...(current?.metadata as Record<string, unknown> ?? {}), ...newMetadata };
+
+  const { error } = await supabase
+    .from('client_sources')
+    .update({ metadata: merged })
+    .eq('id', sourceId);
+
+  if (error) throw new Error(`Failed to update source metadata: ${error.message}`);
+}
+
+export async function deleteSource(id: string): Promise<void> {
+  const { error } = await supabase
+    .from('client_sources')
+    .delete()
+    .eq('id', id);
+
+  if (error) throw new Error(`Failed to delete source: ${error.message}`);
+}

@@ -1,17 +1,73 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { AGENT_PROFILES, AGENT_ORDER } from '@/lib/agents/agent-profiles';
 import { AGENT_THEME_CLASSES } from '@/components/agent-badge';
 import { AgentCard } from './agent-card';
+import { Switch } from '@/components/ui/switch';
+import { Shield, Zap } from 'lucide-react';
 import type { AgentStats, AgentActivityEntry } from '@/types/agent-profile';
 import type { AgentId } from '@/types/agent';
 import { cn } from '@/lib/utils';
+
+// Tool groupings for the autonomy settings UI
+const TOOL_GROUPS = [
+  {
+    label: 'Pipeline',
+    description: 'Analyse-Schritte',
+    tools: [
+      { name: 'extract_insights', label: 'Extraktion', agent: 'SCOUT' },
+      { name: 'generate_use_cases', label: 'Use-Case-Generierung', agent: 'SPARK' },
+      { name: 'evaluate_use_cases', label: 'Bewertung', agent: 'PRISM' },
+      { name: 'rank_use_cases', label: 'Ranking', agent: 'COMPASS' },
+    ],
+  },
+  {
+    label: 'Quellen',
+    description: 'Quellen-Verwaltung',
+    tools: [
+      { name: 'save_source', label: 'Quelle speichern', agent: 'ORION' },
+      { name: 'delete_source', label: 'Quelle loeschen', agent: 'ORION' },
+    ],
+  },
+  {
+    label: 'Abfragen',
+    description: 'Daten-Queries',
+    tools: [
+      { name: 'query_client_status', label: 'Client-Status', agent: 'ORION' },
+      { name: 'query_pain_points', label: 'Pain Points', agent: 'ORION' },
+      { name: 'query_processes', label: 'Prozesse', agent: 'ORION' },
+      { name: 'query_opportunities', label: 'Opportunities', agent: 'ORION' },
+      { name: 'query_use_cases', label: 'Use Cases', agent: 'ORION' },
+      { name: 'get_dashboard_overview', label: 'Dashboard', agent: 'ORION' },
+      { name: 'list_clients', label: 'Client-Liste', agent: 'ORION' },
+      { name: 'control_panel', label: 'Panel-Steuerung', agent: 'ORION' },
+    ],
+  },
+] as const;
 
 export function AgentTeamOverview() {
   const [stats, setStats] = useState<AgentStats[]>([]);
   const [recentActivity, setRecentActivity] = useState<AgentActivityEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  const [agentSettings, setAgentSettings] = useState<Record<string, boolean>>({});
+  const [settingsLoading, setSettingsLoading] = useState(true);
+  const [updatingTools, setUpdatingTools] = useState<Set<string>>(new Set());
+
+  // Load agent autonomy settings
+  const loadSettings = useCallback(async () => {
+    try {
+      const res = await fetch('/api/agents/settings');
+      if (res.ok) {
+        const data = await res.json();
+        setAgentSettings(data.settings ?? {});
+      }
+    } catch {
+      // Settings are optional
+    } finally {
+      setSettingsLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     const loadData = async () => {
@@ -29,6 +85,34 @@ export function AgentTeamOverview() {
       }
     };
     loadData();
+    loadSettings();
+  }, [loadSettings]);
+
+  // Toggle a single tool setting
+  const toggleSetting = useCallback(async (toolName: string, requiresConfirmation: boolean) => {
+    setUpdatingTools((prev) => new Set(prev).add(toolName));
+    // Optimistic update
+    setAgentSettings((prev) => ({ ...prev, [toolName]: requiresConfirmation }));
+    try {
+      const res = await fetch('/api/agents/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ toolName, requiresConfirmation }),
+      });
+      if (!res.ok) {
+        // Revert on failure
+        setAgentSettings((prev) => ({ ...prev, [toolName]: !requiresConfirmation }));
+      }
+    } catch {
+      // Revert on failure
+      setAgentSettings((prev) => ({ ...prev, [toolName]: !requiresConfirmation }));
+    } finally {
+      setUpdatingTools((prev) => {
+        const next = new Set(prev);
+        next.delete(toolName);
+        return next;
+      });
+    }
   }, []);
 
   const getStatsForAgent = (agentId: AgentId): AgentStats | null => {
@@ -103,6 +187,77 @@ export function AgentTeamOverview() {
             </div>
           ))}
         </div>
+
+        {/* Autonomy Settings */}
+        {!settingsLoading && (
+          <div className="mb-10 opacity-0 animate-fade-up stagger-5">
+            <div className="flex items-center gap-3 mb-4">
+              <h2 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">
+                Autonomie-Einstellungen
+              </h2>
+              <div className="flex-1 h-px bg-border/50" />
+            </div>
+
+            <div className="glass-card rounded-2xl border border-border overflow-hidden">
+              {TOOL_GROUPS.map((group, groupIdx) => (
+                <div key={group.label}>
+                  {/* Group Header */}
+                  <div className={cn(
+                    'px-5 py-3 flex items-center justify-between',
+                    groupIdx > 0 && 'border-t border-border/50'
+                  )}>
+                    <div>
+                      <span className="text-sm font-medium">{group.label}</span>
+                      <span className="text-xs text-muted-foreground ml-2">{group.description}</span>
+                    </div>
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <Zap size={12} />
+                      <span>Autonom</span>
+                      <span className="mx-1 text-border">/</span>
+                      <Shield size={12} />
+                      <span>Bestaetigung</span>
+                    </div>
+                  </div>
+
+                  {/* Tool Rows */}
+                  {group.tools.map((tool) => {
+                    const requiresConfirmation = agentSettings[tool.name] ?? false;
+                    const isUpdating = updatingTools.has(tool.name);
+                    return (
+                      <div
+                        key={tool.name}
+                        className="flex items-center justify-between px-5 py-2.5 border-t border-border/30 hover:bg-muted/30 transition-colors"
+                      >
+                        <div className="flex items-center gap-3">
+                          <span className="text-xs font-mono text-muted-foreground/60 w-14 shrink-0">{tool.agent}</span>
+                          <span className="text-sm">{tool.label}</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className={cn(
+                            'text-xs transition-colors',
+                            requiresConfirmation ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'
+                          )}>
+                            {requiresConfirmation ? 'Bestaetigung' : 'Autonom'}
+                          </span>
+                          <Switch
+                            checked={requiresConfirmation}
+                            onCheckedChange={(checked) => toggleSetting(tool.name, checked)}
+                            disabled={isUpdating}
+                            className="data-[state=checked]:bg-amber-500"
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+
+            <p className="text-xs text-muted-foreground/60 mt-2 px-1">
+              Bei &quot;Bestaetigung&quot; fragt der Agent im Chat nach deiner Erlaubnis, bevor er die Aktion ausfuehrt.
+            </p>
+          </div>
+        )}
 
         {/* Recent Activity Feed */}
         {recentActivity.length > 0 && (

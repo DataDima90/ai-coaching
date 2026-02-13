@@ -9,8 +9,9 @@ import { ChatInput, FileAttachment } from '@/components/chat-input';
 import { ChatMessage as ChatMessageType } from '@/types/chat';
 import { PanelControlEvent } from '@/types/panel-control';
 import { useAppShell } from '@/components/app-shell';
+import { AgentBadge } from '@/components/agent-badge';
 import Link from 'next/link';
-import { ArrowLeft, LayoutDashboard, MessageSquare } from 'lucide-react';
+import { ArrowLeft, AlertCircle } from 'lucide-react';
 
 interface ChatViewProps {
   clientId?: string;
@@ -19,9 +20,6 @@ interface ChatViewProps {
 }
 
 export function ChatView({ clientId, clientName, hideHeader }: ChatViewProps) {
-  // Dashboard mode when no clientId is provided
-  const isDashboardMode = !clientId;
-
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const processedToolCallsRef = useRef<Set<string>>(new Set());
@@ -30,12 +28,14 @@ export function ChatView({ clientId, clientName, hideHeader }: ChatViewProps) {
   // Get session and panel context from AppShell
   const {
     dispatchPanelEvent,
+    hydrated,
     currentSessionId,
     currentSession,
     startNewSession,
     shouldCreateNewSession,
     onSessionActivity,
     loadSessions,
+    registerChatHandler,
   } = useAppShell();
 
   // Track the session we're actually using for chat
@@ -62,12 +62,14 @@ export function ChatView({ clientId, clientName, hideHeader }: ChatViewProps) {
   );
 
   const { messages, status, error, sendMessage, setMessages, stop } = useChat({
-    id: activeSessionId ?? (isDashboardMode ? 'dashboard' : clientId ?? 'default'),
+    id: activeSessionId ?? 'chat',
     transport,
   });
 
-  // Load persisted messages when session changes
+  // Load persisted messages when session changes (only after hydration)
   useEffect(() => {
+    if (!hydrated) return;
+
     if (!activeSessionId) {
       setMessages([]);
       setIsLoadingHistory(false);
@@ -99,7 +101,7 @@ export function ChatView({ clientId, clientName, hideHeader }: ChatViewProps) {
     }
 
     loadHistory();
-  }, [activeSessionId, setMessages]);
+  }, [hydrated, activeSessionId, setMessages]);
 
   // Auto-scroll to bottom when messages change
   useEffect(() => {
@@ -161,7 +163,7 @@ export function ChatView({ clientId, clientName, hideHeader }: ChatViewProps) {
     }
   }, [loadSessions]);
 
-  const handleSend = async (content: string, attachment?: FileAttachment) => {
+  const handleSend = useCallback(async (content: string, attachment?: FileAttachment) => {
     const messageContent = attachment
       ? `${content ? `${content}\n\n` : 'Bitte analysiere folgendes Transkript:\n\n'}---\n${attachment.name}\n---\n${attachment.content}`
       : content;
@@ -191,7 +193,15 @@ export function ChatView({ clientId, clientName, hideHeader }: ChatViewProps) {
 
     // Send the message
     sendMessage({ text: messageContent });
-  };
+  }, [activeSessionId, shouldCreateNewSession, startNewSession, clientId, currentSession?.title, updateSessionTitle, onSessionActivity, sendMessage]);
+
+  // Register handleSend with AppShell so external components can inject chat messages
+  useEffect(() => {
+    registerChatHandler((content: string) => {
+      handleSend(content);
+    });
+    return () => registerChatHandler(null);
+  }, [registerChatHandler, handleSend]);
 
   const isLoading = status === 'submitted' || status === 'streaming';
 
@@ -222,47 +232,42 @@ export function ChatView({ clientId, clientName, hideHeader }: ChatViewProps) {
       {/* Header */}
       {!hideHeader && (
         <header className="border-b border-border px-6 py-4 flex items-center">
-          <Link href="/dashboard" className="text-muted-foreground hover:text-foreground mr-4">
+          <Link href="/dashboard" className="text-muted-foreground hover:text-foreground mr-4 transition-colors">
             <ArrowLeft size={20} />
           </Link>
           <div>
-            <h1 className="text-lg font-semibold">
-              {isDashboardMode ? 'AI Consultant Dashboard' : clientName}
+            <h1 className="text-lg font-semibold tracking-tight">
+              {clientName ?? 'AI Consultant'}
             </h1>
-            <p className="text-xs text-muted-foreground">
-              {isDashboardMode ? 'Projekt-Uebersicht' : 'AI Consultant Chat'}
+            <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium">
+              Chat
             </p>
           </div>
         </header>
       )}
 
       {/* Messages area */}
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto chat-scrollbar">
         <div className="max-w-3xl mx-auto px-4 py-6">
-          {isLoadingHistory ? (
-            <div className="flex items-center justify-center h-64">
-              <div className="text-muted-foreground">Konversation wird geladen...</div>
+          {!hydrated || isLoadingHistory ? (
+            /* Loading state — shown during hydration and history fetch */
+            <div className="flex flex-col items-center justify-center h-64 gap-3 opacity-0 animate-fade-up">
+              <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+              <p className="text-xs text-muted-foreground">Konversation wird geladen...</p>
             </div>
           ) : messages.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-64 text-center">
-              <div className="w-14 h-14 rounded-2xl bg-primary/10 flex items-center justify-center mb-4">
-                {isDashboardMode ? (
-                  <LayoutDashboard className="w-7 h-7 text-primary" />
-                ) : (
-                  <MessageSquare className="w-7 h-7 text-primary" />
-                )}
-              </div>
-              <h2 className="text-xl font-semibold mb-2">
-                {isDashboardMode ? 'Willkommen auf dem Dashboard' : 'Starte eine Konversation'}
+            /* Empty state — ORION welcome */
+            <div className="flex flex-col items-center justify-center h-64 text-center opacity-0 animate-fade-up">
+              <AgentBadge agent="coordinator" compact />
+              <h2 className="text-base font-semibold mt-3 mb-1 tracking-tight">
+                Hi, ich bin ORION
               </h2>
-              <p className="text-muted-foreground max-w-md">
-                {isDashboardMode
-                  ? 'Frage nach dem Status deiner Projekte oder starte eine neue Analyse.'
-                  : 'Stelle Fragen zur AI-Strategie oder fuege ein Interview-Transkript zur Analyse ein.'}
+              <p className="text-xs text-muted-foreground max-w-[280px] leading-relaxed">
+                Dein Teamleiter. Stelle Fragen, analysiere Transkripte oder lass dir bei der KI-Strategie helfen.
               </p>
             </div>
           ) : (
-            <div className="space-y-4">
+            <div className="space-y-5">
               {messages.map((message) => (
                 <ChatMessage
                   key={message.id}
@@ -279,9 +284,14 @@ export function ChatView({ clientId, clientName, hideHeader }: ChatViewProps) {
                 />
               )}
               {errorMessage && (
-                <div className="flex justify-center animate-in fade-in duration-200">
-                  <div className="bg-destructive/10 border border-destructive/20 text-destructive rounded-lg px-4 py-3 max-w-md text-sm text-center">
-                    {errorMessage}
+                <div className="flex justify-center chat-msg-enter">
+                  <div className="glass-card border border-destructive/20 rounded-xl px-4 py-3 max-w-md flex items-center gap-3">
+                    <div className="w-7 h-7 rounded-lg bg-destructive/10 flex items-center justify-center shrink-0">
+                      <AlertCircle size={14} className="text-destructive" />
+                    </div>
+                    <p className="text-xs text-destructive leading-relaxed">
+                      {errorMessage}
+                    </p>
                   </div>
                 </div>
               )}

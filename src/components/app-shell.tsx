@@ -39,10 +39,14 @@ interface AppShellContextType {
   isChatCollapsed: boolean;
   toggleChat: () => void;
   currentClientId: string | null;
+  currentClientName: string | null;
   setCurrentClientId: (id: string | null) => void;
+  setClientContext: (clientId: string | null, clientName?: string | null) => void;
   // Panel control
   panelState: PanelState;
   dispatchPanelEvent: (event: PanelControlEvent) => void;
+  // Hydration state
+  hydrated: boolean;
   // Session management
   currentSessionId: string | null;
   currentSession: ChatSession | null;
@@ -53,6 +57,9 @@ interface AppShellContextType {
   loadSessions: () => Promise<void>;
   shouldCreateNewSession: () => boolean;
   onSessionActivity: () => void;
+  // Chat message injection (for inline inputs outside ChatView)
+  injectChatMessage: (content: string) => void;
+  registerChatHandler: (handler: ((content: string) => void) | null) => void;
 }
 
 const AppShellContext = createContext<AppShellContextType | null>(null);
@@ -69,14 +76,16 @@ export function useAppShell() {
 
 interface AppShellProps {
   children: ReactNode;
-  clientId?: string;
-  clientName?: string;
-  initialTab?: PanelTab;
 }
 
-export function AppShell({ children, clientId, clientName, initialTab }: AppShellProps) {
+// localStorage keys for persistent UI state
+const STORAGE_KEY_CHAT_COLLAPSED = 'app-shell:chat-collapsed';
+const STORAGE_KEY_SESSION_ID = 'app-shell:session-id';
+
+export function AppShell({ children }: AppShellProps) {
   const [isChatCollapsed, setIsChatCollapsed] = useState(false);
-  const [currentClientId, setCurrentClientId] = useState<string | null>(clientId ?? null);
+  const [currentClientId, setCurrentClientId] = useState<string | null>(null);
+  const [currentClientName, setCurrentClientName] = useState<string | null>(null);
   const [isSessionsOpen, setIsSessionsOpen] = useState(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [currentBerater, setCurrentBerater] = useState<BeraterInfo | null>(null);
@@ -88,13 +97,64 @@ export function AppShell({ children, clientId, clientName, initialTab }: AppShel
   const [sessionsLoading, setSessionsLoading] = useState(false);
   const [sessionsLoaded, setSessionsLoaded] = useState(false);
 
-  // Initialize panel state with optional initialTab from URL
-  const initialPanelState: PanelState = initialTab
-    ? { ...INITIAL_PANEL_STATE, activeTab: initialTab }
-    : INITIAL_PANEL_STATE;
-  const [panelState, baseDispatchPanelEvent] = useReducer(panelReducer, initialPanelState);
+  const [panelState, baseDispatchPanelEvent] = useReducer(panelReducer, INITIAL_PANEL_STATE);
   const pathname = usePathname();
   const router = useRouter();
+
+  // Hydrate from localStorage on mount (avoids SSR mismatch)
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => {
+    try {
+      const storedCollapsed = localStorage.getItem(STORAGE_KEY_CHAT_COLLAPSED);
+      if (storedCollapsed === 'true') setIsChatCollapsed(true);
+      const storedSession = localStorage.getItem(STORAGE_KEY_SESSION_ID);
+      if (storedSession) setCurrentSessionId(storedSession);
+    } catch {}
+    setHydrated(true);
+  }, []);
+
+  // Persist isChatCollapsed to localStorage (skip before hydration)
+  useEffect(() => {
+    if (!hydrated) return;
+    try { localStorage.setItem(STORAGE_KEY_CHAT_COLLAPSED, String(isChatCollapsed)); } catch {}
+  }, [isChatCollapsed, hydrated]);
+
+  // Persist currentSessionId to localStorage (skip before hydration)
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      if (currentSessionId) {
+        localStorage.setItem(STORAGE_KEY_SESSION_ID, currentSessionId);
+      } else {
+        localStorage.removeItem(STORAGE_KEY_SESSION_ID);
+      }
+    } catch {}
+  }, [currentSessionId, hydrated]);
+
+  // Set client context from child pages (replaces props)
+  const setClientContext = useCallback((clientId: string | null, clientName?: string | null) => {
+    setCurrentClientId(clientId);
+    setCurrentClientName(clientName ?? null);
+  }, []);
+
+  // Clear client context when navigating away from client pages
+  useEffect(() => {
+    if (!pathname?.startsWith('/clients/')) {
+      setCurrentClientId(null);
+      setCurrentClientName(null);
+    }
+  }, [pathname]);
+
+  // Read initialTab from URL search params
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const tab = params.get('tab');
+    const validTabs: PanelTab[] = ['uebersicht', 'erkenntnisse', 'anwendungsfaelle', 'loesungen', 'roadmap', 'artefakte', 'quellen'];
+    if (tab && validTabs.includes(tab as PanelTab)) {
+      baseDispatchPanelEvent({ type: 'navigate_tab', tab: tab as PanelTab });
+    }
+  }, [pathname]);
 
   // Load current berater info
   useEffect(() => {
@@ -186,10 +246,12 @@ export function AppShell({ children, clientId, clientName, initialTab }: AppShel
   }, [sessions, currentClientId, router]);
 
   const shouldCreateNewSession = useCallback((): boolean => {
+    // If we have an ID but session object hasn't loaded yet, don't create a new one
+    if (currentSessionId && !currentSession) return false;
     if (!currentSession) return true;
     const timeSinceUpdate = Date.now() - new Date(currentSession.updated_at).getTime();
     return timeSinceUpdate > SESSION_TIMEOUT_MS;
-  }, [currentSession]);
+  }, [currentSessionId, currentSession]);
 
   const onSessionActivity = useCallback(() => {
     if (!currentSessionId) return;
@@ -223,18 +285,46 @@ export function AppShell({ children, clientId, clientName, initialTab }: AppShel
     }
   }, [isSessionsOpen, loadSessions]);
 
-  // Load most recent active session on mount
+  // Resolve currentSession from sessions list (handles hydration from localStorage)
   useEffect(() => {
-    if (sessionsLoaded && sessions.length > 0 && !currentSessionId) {
+    if (!sessionsLoaded || sessions.length === 0) return;
+
+    if (currentSessionId) {
+      // We have an ID (e.g. from localStorage) — find the matching session object
+      const match = sessions.find((s) => s.id === currentSessionId);
+      if (match && match.id !== currentSession?.id) {
+        setCurrentSession(match);
+      }
+    } else {
+      // No session ID — pick the most recent one if still within timeout
       const mostRecent = sessions[0];
-      // Check if it's still within timeout
       const timeSinceUpdate = Date.now() - new Date(mostRecent.updated_at).getTime();
       if (timeSinceUpdate <= SESSION_TIMEOUT_MS) {
         setCurrentSessionId(mostRecent.id);
         setCurrentSession(mostRecent);
       }
     }
-  }, [sessionsLoaded, sessions, currentSessionId]);
+  }, [sessionsLoaded, sessions, currentSessionId, currentSession?.id]);
+
+  // ─── Chat Message Injection ────────────────────────────
+  const chatHandlerRef = useRef<((content: string) => void) | null>(null);
+
+  const registerChatHandler = useCallback((handler: ((content: string) => void) | null) => {
+    chatHandlerRef.current = handler;
+  }, []);
+
+  const injectChatMessage = useCallback((content: string) => {
+    // Expand chat if collapsed
+    if (isChatCollapsed) {
+      setIsChatCollapsed(false);
+    }
+    // Small delay to let chat panel expand before injecting
+    setTimeout(() => {
+      if (chatHandlerRef.current) {
+        chatHandlerRef.current(content);
+      }
+    }, isChatCollapsed ? 350 : 0);
+  }, [isChatCollapsed]);
 
   // Enhanced dispatch that handles navigation for switch_client events
   const dispatchPanelEvent = (event: PanelControlEvent) => {
@@ -286,9 +376,13 @@ export function AppShell({ children, clientId, clientName, initialTab }: AppShel
         isChatCollapsed,
         toggleChat,
         currentClientId,
+        currentClientName,
         setCurrentClientId,
+        setClientContext,
         panelState,
         dispatchPanelEvent,
+        // Hydration state
+        hydrated,
         // Session management
         currentSessionId,
         currentSession,
@@ -299,24 +393,26 @@ export function AppShell({ children, clientId, clientName, initialTab }: AppShel
         loadSessions,
         shouldCreateNewSession,
         onSessionActivity,
+        injectChatMessage,
+        registerChatHandler,
       }}
     >
       <div className="flex flex-col h-screen bg-background">
         {/* ─── Header ─────────────────────────────────────── */}
-        <header className="h-14 bg-background shrink-0 z-30">
-          <div className="h-full px-4 flex items-center">
+        <header className="h-11 bg-background shrink-0 z-30">
+          <div className="h-full px-3 flex items-center">
             {/* Left section: Logo + Chat Controls */}
             <div className="flex items-center gap-2">
               {/* Logo */}
-              <Link href="/dashboard" className="flex items-center gap-2.5 hover:opacity-80 transition-opacity">
-                <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-primary to-primary/70 flex items-center justify-center shadow-sm shadow-primary/20">
-                  <Sparkles className="w-4 h-4 text-primary-foreground" />
+              <Link href="/dashboard" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
+                <div className="w-7 h-7 rounded-md bg-gradient-to-br from-primary to-primary/70 flex items-center justify-center shadow-sm shadow-primary/20">
+                  <Sparkles className="w-3.5 h-3.5 text-primary-foreground" />
                 </div>
-                <span className="text-sm font-semibold hidden sm:block">AI Consultant</span>
+                <span className="text-xs font-semibold hidden sm:block">AI Consultant</span>
               </Link>
 
               {/* Divider */}
-              <div className="w-px h-6 bg-border mx-2" />
+              <div className="w-px h-5 bg-border mx-1.5" />
 
               {/* Sessions Dropdown */}
               <div className="relative">
@@ -424,10 +520,10 @@ export function AppShell({ children, clientId, clientName, initialTab }: AppShel
             </div>
 
             {/* Center: Client Name (if on client page) */}
-            {isClientPage && clientName && (
+            {isClientPage && currentClientName && (
               <div className="flex items-center gap-2 text-sm ml-4">
                 <span className="text-muted-foreground">/</span>
-                <span className="font-medium">{clientName}</span>
+                <span className="font-medium">{currentClientName}</span>
               </div>
             )}
 
@@ -449,8 +545,8 @@ export function AppShell({ children, clientId, clientName, initialTab }: AppShel
                     setIsUserMenuOpen(!isUserMenuOpen);
                   }}
                 >
-                  <div className="w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center">
-                    <User size={14} className="text-primary" />
+                  <div className="w-6 h-6 rounded-full bg-primary/10 flex items-center justify-center">
+                    <User size={12} className="text-primary" />
                   </div>
                   {currentBerater && (
                     <>
@@ -529,18 +625,18 @@ export function AppShell({ children, clientId, clientName, initialTab }: AppShel
           <div
             className={cn(
               'h-full bg-background flex flex-col transition-all duration-300 ease-in-out overflow-hidden shrink-0',
-              isChatCollapsed ? 'w-0 min-w-0 opacity-0' : 'w-[360px]'
+              isChatCollapsed ? 'w-0 min-w-0 opacity-0' : 'w-[320px]'
             )}
           >
             <ChatView
               clientId={currentClientId ?? undefined}
-              clientName={clientName}
+              clientName={currentClientName ?? undefined}
               hideHeader={true}
             />
           </div>
 
           {/* Main Content Panel Wrapper */}
-          <div className="flex-1 min-w-0 min-h-0 h-full p-2.5 overflow-hidden">
+          <div className="flex-1 min-w-0 min-h-0 h-full p-2 overflow-hidden">
             <div
               className={cn(
                 'relative h-full w-full rounded-2xl overflow-hidden',

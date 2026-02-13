@@ -11,6 +11,9 @@ import { savePipelineResults, loadPipelineResults } from '@/lib/db/pipeline-resu
 import { EvaluatedUseCase, RankedUseCase } from '@/types/pipeline';
 import { CLAUDE_MODEL } from '@/lib/claude';
 import { supabase } from '@/lib/db/supabase';
+import { saveSource, updateSourceMetadata, loadSources, deleteSource, getSource } from '@/lib/db/sources';
+import { loadAgentSettings } from '@/lib/db/agent-settings';
+import { parseTranscriptMetadata } from '@/lib/utils/transcript-metadata';
 import {
   unifiedQueryClientStatus,
   unifiedQueryPainPoints,
@@ -85,12 +88,20 @@ export async function POST(request: Request) {
       }
     }
 
-    // Build unified system prompt with context
+    // Load agent autonomy settings for HITL injection
+    let agentSettings: Record<string, boolean> | undefined;
+    try {
+      agentSettings = await loadAgentSettings();
+    } catch (err) {
+      console.error('Failed to load agent settings, falling back to cautious mode:', err);
+    }
+
+    // Build unified system prompt with context + HITL settings
     const systemPrompt = buildUnifiedSystemPrompt({
       clientId: hasClientContext ? clientId : undefined,
       clientName: clientName ?? undefined,
       pageName: hasClientContext ? 'Client Page' : 'Dashboard',
-    });
+    }, agentSettings);
 
     // Convert UIMessage[] (from TextStreamChatTransport) to ModelMessage[] (for streamText)
     const modelMessages = await convertToModelMessages(messages);
@@ -310,12 +321,13 @@ export async function POST(request: Request) {
         // =================================================================
 
         extract_insights: {
-          description: 'Analyzes a NEW interview transcript and extracts structured insights. ONLY use when the user shares a new transcript (long text >200 words). Requires clientName to know which client to save results for.',
+          description: 'Analysiert eine Quelle und extrahiert Pain Points, Prozesse und Opportunities. Nutze NACH save_source wenn der Nutzer die Analyse bestaetigt hat. Kann auch direkt mit Transkript-Text aufgerufen werden.',
           inputSchema: z.object({
-            transcript: z.string().describe('The full interview transcript text to analyze'),
-            clientName: z.string().optional().describe('Client name to save results for (uses context client if not specified)'),
+            sourceId: z.string().optional().describe('ID einer gespeicherten Quelle (bevorzugt — nach save_source)'),
+            transcript: z.string().optional().describe('Alternativ: Direkter Transkript-Text (Rueckwaertskompatibilitaet)'),
+            clientName: z.string().optional().describe('Client-Name (optional)'),
           }),
-          execute: async ({ transcript, clientName: targetClientName }: { transcript: string; clientName?: string }) => {
+          execute: async ({ sourceId, transcript, clientName: targetClientName }: { sourceId?: string; transcript?: string; clientName?: string }) => {
             // Resolve the target client
             let targetClientId = clientId;
             if (targetClientName) {
@@ -331,8 +343,50 @@ export async function POST(request: Request) {
             }
 
             try {
-              const extraction = await runExtraction(transcript);
+              let sourceContent: string;
+              let resolvedSourceId: string | undefined = sourceId;
+
+              if (sourceId) {
+                // Load source content from DB
+                const source = await getSource(sourceId);
+                if (!source) {
+                  return { success: false, error: `Quelle mit ID "${sourceId}" nicht gefunden.` };
+                }
+                sourceContent = source.content;
+                // Mark source as analyzing
+                await updateSourceMetadata(sourceId, { status: 'analyzing' });
+              } else if (transcript) {
+                // Direct transcript text (backward compat)
+                sourceContent = transcript;
+                // Parse embedded filename format from chat-view
+                const headerMatch = transcript.match(/^---\n(.+?)\n---\n([\s\S]*)$/);
+                if (headerMatch) {
+                  sourceContent = headerMatch[2];
+                }
+              } else {
+                return { success: false, error: 'Entweder sourceId oder transcript muss angegeben werden.' };
+              }
+
+              // Run extraction
+              const extraction = await runExtraction(sourceContent);
+
+              // Save extraction results
               await savePipelineResults(targetClientId, { extraction });
+
+              // Update source metadata if we have a sourceId
+              if (resolvedSourceId) {
+                await updateSourceMetadata(resolvedSourceId, {
+                  status: 'completed',
+                  extracted_at: new Date().toISOString(),
+                  extraction_results: {
+                    pain_points: extraction.painPoints.length,
+                    processes: extraction.processes.length,
+                    opportunities: extraction.opportunities.length,
+                    summary: extraction.summary,
+                  },
+                });
+              }
+
               return {
                 success: true,
                 painPoints: extraction.painPoints.length,
@@ -340,6 +394,7 @@ export async function POST(request: Request) {
                 opportunities: extraction.opportunities.length,
                 summary: extraction.summary,
                 details: extraction,
+                panelControl: { type: 'navigate_tab', tab: 'erkenntnisse' },
               };
             } catch (error) {
               return {
@@ -505,6 +560,107 @@ export async function POST(request: Request) {
               };
             } catch (error) {
               return { success: false, error: error instanceof Error ? error.message : 'Ranking failed' };
+            }
+          },
+        },
+
+        // =================================================================
+        // Source Management Tools (AI-native: agent is the primary path)
+        // =================================================================
+
+        save_source: {
+          description: 'Speichert eine Quelle (Transkript, Fragebogen, Dokument, etc.) fuer einen Client. OHNE Analyse. Nutze wenn der Nutzer eine Quelle teilt und du sie zuordnen willst. Frage anschliessend ob die Analyse gestartet werden soll.',
+          inputSchema: z.object({
+            content: z.string().describe('Der vollstaendige Inhalt der Quelle'),
+            sourceType: z.enum(['transcript', 'questionnaire', 'research', 'document', 'other']).describe('Typ der Quelle'),
+            sourceName: z.string().describe('Name/Titel der Quelle'),
+            clientName: z.string().optional().describe('Client-Name (optional, nutzt Kontext-Client)'),
+          }),
+          execute: async ({ content, sourceType, sourceName, clientName: targetClientName }: {
+            content: string;
+            sourceType: 'transcript' | 'questionnaire' | 'research' | 'document' | 'other';
+            sourceName: string;
+            clientName?: string;
+          }) => {
+            let targetClientId = clientId;
+            if (targetClientName) {
+              const resolved = await resolveClient(targetClientName);
+              if (!resolved.success || !resolved.client) {
+                return { success: false, error: resolved.error || 'Client nicht gefunden' };
+              }
+              targetClientId = resolved.client.id;
+            }
+            if (!targetClientId) {
+              return { success: false, error: 'Kein Client angegeben. Bitte gib den Client-Namen an.' };
+            }
+
+            try {
+              // Parse metadata for transcripts
+              const metadata: Record<string, unknown> = {};
+              if (sourceType === 'transcript') {
+                Object.assign(metadata, parseTranscriptMetadata(content));
+              }
+
+              const saved = await saveSource(targetClientId, sourceType, sourceName, content, metadata);
+
+              return {
+                success: true,
+                sourceId: saved.id,
+                sourceName: saved.name,
+                sourceType: saved.type,
+                panelControl: { type: 'navigate_tab', tab: 'quellen' },
+              };
+            } catch (error) {
+              return { success: false, error: error instanceof Error ? error.message : 'Quelle konnte nicht gespeichert werden' };
+            }
+          },
+        },
+
+        delete_source: {
+          description: 'Loescht eine Quelle von einem Client. Destruktive Aktion — nutze nur wenn der Nutzer explizit loeschen will und bestaetigt hat.',
+          inputSchema: z.object({
+            sourceName: z.string().describe('Name der Quelle (fuzzy match)'),
+            clientName: z.string().optional().describe('Client-Name (optional, nutzt Kontext-Client)'),
+          }),
+          execute: async ({ sourceName, clientName: targetClientName }: { sourceName: string; clientName?: string }) => {
+            let targetClientId = clientId;
+            if (targetClientName) {
+              const resolved = await resolveClient(targetClientName);
+              if (!resolved.success || !resolved.client) {
+                return { success: false, error: resolved.error || 'Client nicht gefunden' };
+              }
+              targetClientId = resolved.client.id;
+            }
+            if (!targetClientId) {
+              return { success: false, error: 'Kein Client angegeben. Bitte gib den Client-Namen an.' };
+            }
+
+            try {
+              const sources = await loadSources(targetClientId);
+              // Fuzzy match: case-insensitive includes
+              const normalizedSearch = sourceName.toLowerCase();
+              const match = sources.find((s) =>
+                s.name.toLowerCase().includes(normalizedSearch) ||
+                normalizedSearch.includes(s.name.toLowerCase())
+              );
+              if (!match) {
+                const available = sources.map((s) => s.name).slice(0, 5);
+                return {
+                  success: false,
+                  error: `Quelle "${sourceName}" nicht gefunden.`,
+                  availableSources: available,
+                };
+              }
+
+              await deleteSource(match.id);
+              return {
+                success: true,
+                deletedSourceName: match.name,
+                deletedSourceType: match.type,
+                panelControl: { type: 'navigate_tab', tab: 'quellen' },
+              };
+            } catch (error) {
+              return { success: false, error: error instanceof Error ? error.message : 'Loeschen fehlgeschlagen' };
             }
           },
         },
