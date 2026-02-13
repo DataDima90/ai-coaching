@@ -177,7 +177,7 @@ export function Dashboard() {
         {/* Stats Bar — always visible */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
           <button
-            onClick={() => !isEmpty && router.push('/dashboard/kundenprojekte')}
+            onClick={() => !isEmpty && router.push('/dashboard/projects')}
             disabled={isEmpty}
             className={cn(
               'glass-card rounded-2xl p-5 border border-border opacity-0 animate-fade-up stagger-1 transition-all text-left group',
@@ -200,7 +200,7 @@ export function Dashboard() {
             </div>
           </button>
           <button
-            onClick={() => !isEmpty && router.push('/dashboard/kundenprojekte?filter=aktiv')}
+            onClick={() => !isEmpty && router.push('/dashboard/projects?filter=aktiv')}
             disabled={isEmpty}
             className={cn(
               'glass-card rounded-2xl p-5 border border-border opacity-0 animate-fade-up stagger-2 transition-all text-left group',
@@ -223,7 +223,7 @@ export function Dashboard() {
             </div>
           </button>
           <button
-            onClick={() => !isEmpty && router.push('/dashboard/kundenprojekte?filter=abgeschlossen')}
+            onClick={() => !isEmpty && router.push('/dashboard/projects?filter=abgeschlossen')}
             disabled={isEmpty}
             className={cn(
               'glass-card rounded-2xl p-5 border border-border opacity-0 animate-fade-up stagger-3 transition-all text-left group',

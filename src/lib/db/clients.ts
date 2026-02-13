@@ -58,23 +58,31 @@ export async function createClient(
 }
 
 export async function listClients(): Promise<ClientWithBerater[]> {
-  // Query clients with berater join
+  // Query clients with berater + primary contact joins
   const { data, error } = await supabase
     .from('clients')
     .select(`
       *,
-      berater:berater!clients_assigned_berater_id_fkey(name)
+      berater:berater!clients_assigned_berater_id_fkey(name),
+      contacts!contacts_client_id_fkey(name, role, email, is_primary)
     `)
     .order('updated_at', { ascending: false });
 
   if (error) throw new Error(`Failed to list clients: ${error.message}`);
 
-  // Map to include berater_name
-  return (data ?? []).map((client) => ({
-    ...client,
-    berater_name: client.berater?.name ?? undefined,
-    berater: undefined, // Remove nested object
-  })) as ClientWithBerater[];
+  // Map to include berater_name and primary contact info
+  return (data ?? []).map((client) => {
+    const primaryContact = client.contacts?.find((c: { is_primary: boolean }) => c.is_primary);
+    return {
+      ...client,
+      berater_name: client.berater?.name ?? undefined,
+      contact_name: primaryContact?.name ?? undefined,
+      contact_role: primaryContact?.role ?? undefined,
+      contact_email: primaryContact?.email ?? undefined,
+      berater: undefined,
+      contacts: undefined,
+    };
+  }) as ClientWithBerater[];
 }
 
 export async function getClient(id: string): Promise<Client> {

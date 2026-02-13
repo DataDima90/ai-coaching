@@ -29,6 +29,9 @@ export interface Client {
 
 export interface ClientWithBerater extends Client {
   berater_name?: string;    // Resolved berater name for display
+  contact_name?: string;    // Primary contact name
+  contact_role?: string;    // Primary contact role
+  contact_email?: string;   // Primary contact email
 }
 
 // Primary contact info for client creation

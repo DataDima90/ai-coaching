@@ -15,6 +15,8 @@ import {
   LogOut,
   Settings,
   ChevronDown,
+  Bot,
+  Users,
 } from 'lucide-react';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { ChatView } from '@/components/chat-view';
@@ -473,6 +475,26 @@ export function AppShell({ children, clientId, clientName, initialTab }: AppShel
                         <p className="text-xs text-muted-foreground truncate">{currentBerater.email}</p>
                       </div>
                     )}
+
+                    {/* Team Links */}
+                    <Link
+                      href="/dashboard/agents"
+                      className="flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
+                      onClick={() => setIsUserMenuOpen(false)}
+                    >
+                      <Bot size={14} />
+                      <span>Mein Agent-Team</span>
+                    </Link>
+                    <Link
+                      href="/dashboard/team"
+                      className="flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
+                      onClick={() => setIsUserMenuOpen(false)}
+                    >
+                      <Users size={14} />
+                      <span>Berater-Team</span>
+                    </Link>
+
+                    <div className="border-t border-border/50 my-1" />
 
                     {/* Admin Link */}
                     {currentBerater?.role === 'admin' && (

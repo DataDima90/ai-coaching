@@ -1,9 +1,8 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { ClientWithBerater } from '@/types/client';
+import { ClientWithBerater, MILESTONE_LABELS } from '@/types/client';
 import { Badge } from '@/components/ui/badge';
-import { MilestoneProgress } from '@/components/milestone-progress';
 import { Building2, ArrowRight, Lock, User } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -106,22 +105,47 @@ export function ClientCard({ client, onNavigate, isFeatured = false, isReadOnly 
             >
               {client.industry}
             </Badge>
-            {client.berater_name && (
-              <Badge
-                variant="outline"
-                className="text-xs font-normal text-muted-foreground border-border/60 flex items-center gap-1"
-              >
-                <User size={10} />
-                {client.berater_name}
-              </Badge>
-            )}
+            <Badge
+              variant="outline"
+              className={cn(
+                'text-xs font-medium',
+                isComplete
+                  ? 'border-green-500/30 text-green-600 dark:text-green-400 bg-green-500/5'
+                  : 'border-primary/20 text-primary bg-primary/5'
+              )}
+            >
+              <span
+                className={cn(
+                  'w-1.5 h-1.5 rounded-full mr-1 shrink-0',
+                  isComplete ? 'bg-green-500' : 'bg-primary'
+                )}
+              />
+              {MILESTONE_LABELS[client.current_milestone]}
+            </Badge>
           </div>
         </div>
       </div>
 
-      {/* Progress */}
-      <div className="pt-4 border-t border-border/50 relative z-10 group-hover:border-border/70 transition-colors">
-        <MilestoneProgress currentMilestone={client.current_milestone} />
+      {/* Contact + Berater */}
+      <div className="pt-3 border-t border-border/50 relative z-10 group-hover:border-border/70 transition-colors space-y-1.5">
+        {client.contact_name && (
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <User className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">{client.contact_name}</span>
+            {client.contact_role && (
+              <span className="text-xs text-muted-foreground/60 truncate">· {client.contact_role}</span>
+            )}
+          </div>
+        )}
+        {client.berater_name && (
+          <div className="flex items-center gap-2 text-xs text-muted-foreground/70">
+            <span className="w-3.5 shrink-0 text-center text-[10px]">B</span>
+            <span className="truncate">{client.berater_name}</span>
+          </div>
+        )}
+        {!client.contact_name && !client.berater_name && (
+          <p className="text-xs text-muted-foreground/40">Kein Ansprechpartner hinterlegt</p>
+        )}
       </div>
 
       {/* Hover Arrow with enhanced animation */}
