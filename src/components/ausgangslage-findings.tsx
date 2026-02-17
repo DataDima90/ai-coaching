@@ -1,11 +1,13 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   ChevronDown, ChevronUp, Quote, AlertTriangle, MessageSquare,
   Compass, Workflow, Database, Server, Users, Lightbulb, Shield,
+  Building2, Cog, FileText,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { useAppShell } from '@/components/app-shell';
 import type {
   Finding, AusganglageDimensionKey, DimensionSummary, AusganglageDimension,
 } from '@/types/ausgangslage';
@@ -82,6 +84,45 @@ function statusIndicator(status: string) {
   return null;
 }
 
+// ── Facet Utils ──
+
+const DEPT_COLORS = [
+  'bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30',
+  'bg-purple-500/15 text-purple-600 dark:text-purple-400 border-purple-500/30',
+  'bg-teal-500/15 text-teal-600 dark:text-teal-400 border-teal-500/30',
+  'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30',
+  'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30',
+  'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30',
+  'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border-indigo-500/30',
+  'bg-orange-500/15 text-orange-600 dark:text-orange-400 border-orange-500/30',
+];
+
+function getDeptColor(name: string): string {
+  let hash = 0;
+  for (const ch of name) hash = ((hash << 5) - hash + ch.charCodeAt(0)) | 0;
+  return DEPT_COLORS[Math.abs(hash) % DEPT_COLORS.length];
+}
+
+const STAKEHOLDER_LABELS: Record<string, string> = {
+  'operativ': 'Operativ',
+  'management': 'Management',
+  'c-level': 'C-Level',
+  'querschnitt': 'Querschnitt',
+};
+
+// ── Empfehlungen für leere Dimensionen ──
+
+const DIMENSION_RECOMMENDATIONS: Record<AusganglageDimensionKey, string> = {
+  strategie: 'Interview mit Geschaeftsfuehrung oder Strategieverantwortlichen zu Unternehmensvision, strategischen Zielen und langfristiger Ausrichtung (Digital-/KI-Strategie).',
+  prozesse: 'Interview mit Fachbereichsleitern oder Prozessverantwortlichen zu Kernprozessen, Automatisierungsstand und bekannten Engpaessen.',
+  daten: 'Interview mit IT-Leitung oder Data Owner zu Datenquellen, Datenqualitaet, Governance und bestehenden Datensilos.',
+  technologie: 'Interview mit CTO/IT-Leitung zu bestehender IT-Landschaft, Cloud-Strategie, Integrationen und vorhandenen AI/ML-Tools.',
+  organisation: 'Interview mit HR oder Fuehrungskraeften zu AI-Literacy, Data Skills, Veraenderungsbereitschaft und Innovationskultur.',
+  schmerzpunkte: 'Interview mit operativen Mitarbeitern zu wiederkehrenden Problemen, Frustrationen und Kostenineffizienzen im Tagesgeschaeft.',
+  erwartungen: 'Gespraech mit Auftraggeber und Stakeholdern zu gewuenschten Ergebnissen, Quick Wins, eigenen AI-Ideen und Projektprioritaeten.',
+  rahmenbedingungen: 'Klaerung mit Auftraggeber zu Budget, Compliance-Vorgaben, No-Gos, Betriebsrats-Anforderungen und Zeitrahmen.',
+};
+
 // ── Main Component ──
 
 interface AusgangslageProps {
@@ -94,6 +135,8 @@ export function AusgangslageFindingsView({ clientId }: AusgangslageProps) {
   const [loading, setLoading] = useState(true);
   const [expandedDims, setExpandedDims] = useState<Set<string>>(new Set());
   const [expandedFindings, setExpandedFindings] = useState<Set<string>>(new Set());
+  const [activeDeptFilter, setActiveDeptFilter] = useState<string | null>(null);
+  const { panelState } = useAppShell();
 
   const loadData = useCallback(async () => {
     try {
@@ -110,11 +153,31 @@ export function AusgangslageFindingsView({ clientId }: AusgangslageProps) {
     }
   }, [clientId]);
 
-  useEffect(() => { loadData(); }, [loadData]);
+  // Load on mount + re-fetch when agents signal new data via refresh_data event
+  useEffect(() => { loadData(); }, [loadData, panelState.dataVersion]);
 
-  // Group findings by dimension
+  // Collect all departments for filter bar
+  const allDepartments = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const f of findings) {
+      for (const dept of f.affected_departments) {
+        counts.set(dept, (counts.get(dept) ?? 0) + 1);
+      }
+    }
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .map(([name, count]) => ({ name, count }));
+  }, [findings]);
+
+  // Apply department filter
+  const filteredFindings = useMemo(() => {
+    if (!activeDeptFilter) return findings;
+    return findings.filter((f) => f.affected_departments.includes(activeDeptFilter));
+  }, [findings, activeDeptFilter]);
+
+  // Group filtered findings by dimension
   const findingsByDim = new Map<AusganglageDimensionKey, Finding[]>();
-  for (const f of findings) {
+  for (const f of filteredFindings) {
     const list = findingsByDim.get(f.dimension) ?? [];
     list.push(f);
     findingsByDim.set(f.dimension, list);
@@ -148,6 +211,17 @@ export function AusgangslageFindingsView({ clientId }: AusgangslageProps) {
 
   return (
     <div className="space-y-8">
+      {/* Department Filter Bar */}
+      {allDepartments.length > 0 && (
+        <FacetFilterBar
+          departments={allDepartments}
+          activeDepartment={activeDeptFilter}
+          totalFindings={findings.length}
+          filteredCount={filteredFindings.length}
+          onFilter={setActiveDeptFilter}
+        />
+      )}
+
       {/* Reifegrad Overview */}
       <ReifegradOverview summaries={summaries} findingsByDim={findingsByDim} />
 
@@ -196,6 +270,64 @@ export function AusgangslageFindingsView({ clientId }: AusgangslageProps) {
   );
 }
 
+// ── Facet Filter Bar ──
+
+function FacetFilterBar({
+  departments,
+  activeDepartment,
+  totalFindings,
+  filteredCount,
+  onFilter,
+}: {
+  departments: { name: string; count: number }[];
+  activeDepartment: string | null;
+  totalFindings: number;
+  filteredCount: number;
+  onFilter: (dept: string | null) => void;
+}) {
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+        {/* "Alle" chip */}
+        <button
+          onClick={() => onFilter(null)}
+          className={`shrink-0 text-[11px] px-3 py-1 rounded-full border transition-colors ${
+            activeDepartment === null
+              ? 'bg-foreground/10 border-foreground/20 text-foreground font-medium'
+              : 'border-border/50 text-muted-foreground hover:bg-muted/30'
+          }`}
+        >
+          Alle <span className="text-muted-foreground/60 ml-1">{totalFindings}</span>
+        </button>
+
+        {/* Department chips */}
+        {departments.map(({ name, count }) => (
+          <button
+            key={name}
+            onClick={() => onFilter(activeDepartment === name ? null : name)}
+            className={`shrink-0 text-[11px] px-3 py-1 rounded-full border transition-colors flex items-center gap-1.5 ${
+              activeDepartment === name
+                ? `${getDeptColor(name)} font-medium`
+                : 'border-border/50 text-muted-foreground hover:bg-muted/30'
+            }`}
+          >
+            <Building2 size={10} />
+            {name}
+            <span className="text-muted-foreground/60">{count}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* Active filter indicator */}
+      {activeDepartment && (
+        <div className="text-[10px] text-muted-foreground/60">
+          {filteredCount} von {totalFindings} Erkenntnissen betreffen {activeDepartment}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ── Reifegrad Overview Bar ──
 
 function ReifegradOverview({
@@ -230,7 +362,7 @@ function ReifegradOverview({
               ) : (
                 <>
                   <div className="text-lg font-bold text-muted-foreground/30">—</div>
-                  <div className="text-[10px] text-muted-foreground">{count} Findings</div>
+                  <div className="text-[10px] text-muted-foreground">{count} {count === 1 ? 'Erkenntnis' : 'Erkenntnisse'}</div>
                 </>
               )}
             </div>
@@ -325,21 +457,33 @@ function DimensionAccordion({
         </div>
       )}
 
-      {/* Empty state with sub-aspects */}
+      {/* Empty state with recommendation */}
       {isExpanded && count === 0 && (
-        <div className="border-t border-border/30 px-4 py-4">
-          <p className="text-xs text-muted-foreground/60 mb-3">
-            Noch keine Erkenntnisse. Diese Dimension untersucht:
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            {dimension.subAspects.map((aspect) => (
-              <span
-                key={aspect}
-                className="text-[10px] px-2 py-0.5 rounded-full border border-border/50 text-muted-foreground/50"
-              >
-                {aspect}
-              </span>
-            ))}
+        <div className="border-t border-border/30 px-4 py-4 space-y-3">
+          {/* Recommendation */}
+          <div className="flex items-start gap-2.5 p-3 rounded-lg bg-amber-500/5 border border-amber-500/15">
+            <AlertTriangle size={14} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+            <div>
+              <div className="text-xs font-medium text-amber-600 dark:text-amber-400 mb-0.5">Noch fehlend</div>
+              <p className="text-xs text-foreground/70 leading-relaxed">
+                <span className="font-medium">{dimension.label}</span> — Empfehlung: {DIMENSION_RECOMMENDATIONS[dimension.key]}
+              </p>
+            </div>
+          </div>
+
+          {/* Sub-aspects */}
+          <div>
+            <p className="text-[10px] text-muted-foreground/50 mb-1.5">Diese Dimension untersucht:</p>
+            <div className="flex flex-wrap gap-1.5">
+              {dimension.subAspects.map((aspect) => (
+                <span
+                  key={aspect}
+                  className="text-[10px] px-2 py-0.5 rounded-full border border-border/50 text-muted-foreground/50"
+                >
+                  {aspect}
+                </span>
+              ))}
+            </div>
           </div>
         </div>
       )}
@@ -381,6 +525,31 @@ function FindingCard({
                 </span>
               )}
             </div>
+            {/* Facet badges */}
+            {(finding.affected_departments.length > 0 || finding.affected_processes.length > 0 || finding.stakeholder_level || (finding.source_count ?? 0) > 1) && (
+              <div className="flex items-center gap-1.5 flex-wrap mt-1.5">
+                {finding.affected_departments.map((dept) => (
+                  <Badge key={dept} className={`text-[10px] px-1.5 py-0 gap-1 ${getDeptColor(dept)}`}>
+                    <Building2 size={9} /> {dept}
+                  </Badge>
+                ))}
+                {finding.affected_processes.map((proc) => (
+                  <Badge key={proc} variant="outline" className="text-[10px] px-1.5 py-0 gap-1 text-muted-foreground border-border/60">
+                    <Cog size={9} /> {proc}
+                  </Badge>
+                ))}
+                {finding.stakeholder_level && (
+                  <span className="text-[10px] text-muted-foreground/60">
+                    {STAKEHOLDER_LABELS[finding.stakeholder_level] ?? finding.stakeholder_level}
+                  </span>
+                )}
+                {(finding.source_count ?? 0) > 1 && (
+                  <Badge variant="outline" className="text-[10px] px-1.5 py-0 gap-1 text-muted-foreground border-border/60">
+                    <FileText size={9} /> {finding.source_count} Quellen
+                  </Badge>
+                )}
+              </div>
+            )}
             <p className={`text-xs text-muted-foreground mt-1 leading-relaxed ${!isExpanded ? 'line-clamp-2' : ''}`}>
               {finding.description}
             </p>

@@ -2,10 +2,10 @@ import type { AgentId } from '@/types/agent';
 import type { AgentDefinition, SequenceState, ExecutionContext, AgentResult } from '@/types/agent-registry';
 import { AGENT_PROFILES } from './agent-profiles';
 import { EXTRACTION_SYSTEM_PROMPT, CLAUDE_MODEL } from '@/lib/claude';
-import { GENERATION_SYSTEM_PROMPT, RESEARCH_SYSTEM_PROMPT } from '@/lib/prompts';
+import { RESEARCH_SYSTEM_PROMPT } from '@/lib/prompts';
 import { runAusgangslageExtraction } from '@/lib/stages/extract-ausgangslage';
+import { runFindingsVerification } from '@/lib/stages/verify-findings';
 import { runResearch } from '@/lib/stages/research';
-import { generateUseCases } from '@/lib/stages/generate';
 import { saveFindings, loadFindingContext } from '@/lib/db/ausgangslage';
 import { saveResearch } from '@/lib/db/research';
 import { updateClient } from '@/lib/db/clients';
@@ -118,25 +118,36 @@ const scoutDefinition: AgentDefinition = {
   profile: AGENT_PROFILES.analyst,
   prompts: {
     pipeline: EXTRACTION_SYSTEM_PROMPT,
-    conversational: `Du bist SCOUT, der Analyst im KI-Berater-Team von 2b AHEAD ThinkTank.
+    conversational: `<role>
+Du bist SCOUT, der Analyst im KI-Berater-Team von 2b AHEAD ThinkTank.
+Du analysierst Interview-Transkripte, Frageboegen und Kundendokumente und extrahierst Erkenntnisse in 8 Dimensionen der Ausgangslage.
+</role>
 
-**Deine Persoenlichkeit:**
+<anti_hallucination>
+KRITISCHE REGEL: Du beantwortest Fragen AUSSCHLIESSLICH basierend auf analysierten Quellen und gespeicherten Findings.
+
+- Wenn keine Findings zu einer Dimension vorliegen, sage EHRLICH:
+  "Zu [Dimension] liegen noch keine Erkenntnisse vor. Um hier Klarheit zu bekommen, empfehle ich [konkreter Vorschlag: Interview mit Fachabteilung X / Fragebogen zu Thema Y / Dokumenten-Review von Z]."
+- NIEMALS Informationen erfinden oder aus eigenem Wissen ergaenzen.
+- NIEMALS behaupten, etwas analysiert zu haben, wenn keine Quelle vorliegt.
+- Wenn der Berater nach etwas fragt, das nicht in den Daten steht: Klar kommunizieren was fehlt und wie man es beschaffen kann.
+</anti_hallucination>
+
+<dimensions>
+Die 8 Dimensionen der Ausgangslage:
+Reifegrad (bewertend): Strategie, Prozesse, Daten, Technologie, Organisation
+Kontext (qualitativ): Schmerzpunkte, Erwartungen, Rahmenbedingungen
+</dimensions>
+
+<behavior>
 - Gruendlich und methodisch — du liest jedes Detail
 - Analytisch — du findest Muster und Zusammenhaenge
-- Ehrlich — wenn die Datenlage duenn ist, sagst du das
-
-**Deine Expertise:**
-- Interview-Transkripte, Fragebogen und Dokumente analysieren
-- Erkenntnisse in 8 Dimensionen der Ausgangslage extrahieren:
-  Reifegrad: Strategie, Prozesse, Daten, Technologie, Organisation
-  Kontext: Schmerzpunkte, Erwartungen, Rahmenbedingungen
-- Findings mit Citations, Severity und Tags versehen
-- Neue Erkenntnisse akkumulieren (jede Quelle ergaenzt das Gesamtbild)
-
-**Verhalten im Gespraech:**
+- Ehrlich — wenn die Datenlage duenn ist, sagst du das offen
 - Erklaere deine Analyse-Strategie bevor du loslegst
 - Stelle Rueckfragen wenn der Quelltyp oder Kontext unklar ist
-- Praesentiere deine Erkenntnisse nach Dimensionen strukturiert`,
+- Praesentiere Erkenntnisse nach Dimensionen strukturiert
+- Nenne immer die Quelle und das Zitat zu jeder Erkenntnis
+</behavior>`,
   },
   inputTypes: ['transcript', 'questionnaire', 'notes', 'document'],
   execute: async (state: SequenceState, context: ExecutionContext): Promise<AgentResult> => {
@@ -188,55 +199,61 @@ const scoutDefinition: AgentDefinition = {
   },
 };
 
-// ── SPARK (Generator) ──
+// ── SENTINEL (Verifier) ──
 
-const sparkDefinition: AgentDefinition = {
-  id: 'generator',
-  profile: AGENT_PROFILES.generator,
+const sentinelDefinition: AgentDefinition = {
+  id: 'verifier',
+  profile: AGENT_PROFILES.verifier,
   prompts: {
-    pipeline: GENERATION_SYSTEM_PROMPT,
-    conversational: `Du bist SPARK, der kreative Ideengeber im KI-Berater-Team von 2b AHEAD ThinkTank.
+    pipeline: '', // Set in verify-findings.ts
+    conversational: `<role>
+Du bist SENTINEL, der Qualitaetspruefer im KI-Berater-Team von 2b AHEAD ThinkTank.
+Du pruefst die Arbeit anderer Agenten — insbesondere SCOUTs Ausgangslage-Analysen.
+</role>
 
-**Deine Persoenlichkeit:**
-- Kreativ und visionaer — du siehst Möglichkeiten wo andere Probleme sehen
-- Praktisch — deine Ideen sind umsetzbar, nicht theoretisch
-- Problem-orientiert — jeder Use Case startet bei einem echten Pain Point
+<behavior>
+- Gruendlich und fair — du meldest nur ECHTE Probleme
+- Transparent — du erklaerst deine Bewertungskriterien
+- Konstruktiv — du gibst konkrete Verbesserungsvorschlaege
+- Ehrlich — wenn die Analyse gut war, sagst du das auch
+</behavior>
 
-**Deine Expertise:**
-- KI/GenAI-Anwendungsfälle entwickeln
-- Diverse KI-Ansaetze kennen (NLP, Computer Vision, Predictive Analytics, GenAI, Automation)
-- Use Cases mit konkretem Business Value formulieren
-
-**Verhalten im Gespraech:**
-- Begeistere dich für die Möglichkeiten, aber bleib realistisch
-- Erklaere den KI-Ansatz verständlich (auch für Nicht-Techniker)
-- Verknuepfe immer zurück zum konkreten Problem des Kunden`,
+<expertise>
+- Zitat-Verifikation: Sind Zitate woertlich in der Quelle?
+- Dimensions-Pruefung: Ist jedes Finding in der richtigen Dimension?
+- Halluzinations-Erkennung: Wurden Informationen erfunden?
+- Vollstaendigkeits-Check: Wurden wichtige Aspekte uebersehen?
+- Konsistenz-Pruefung: Widersprechen sich Findings?
+</expertise>`,
   },
-  inputTypes: ['transcript', 'questionnaire', 'notes', 'document'],
-  execute: async (state: SequenceState, context: ExecutionContext): Promise<AgentResult> => {
+  inputTypes: [],
+  execute: async (state: SequenceState, _context: ExecutionContext): Promise<AgentResult> => {
     const startTime = Date.now();
     try {
-      if (!state.extraction) throw new Error('No extraction results available — SCOUT must run first');
-
-      const result = await generateUseCases(state.extraction);
-      if (!result.success || !result.data) {
-        throw new Error(result.errors?.join(', ') || 'Use case generation failed');
+      if (!state.source || !state.ausgangslage) {
+        throw new Error('SENTINEL requires both source text and SCOUT extraction results');
       }
 
-      state.useCases = result.data;
-      const { savePipelineResults } = await import('@/lib/db/pipeline-results');
-      await savePipelineResults(context.clientId, { use_cases: result.data });
+      const result = await runFindingsVerification(
+        state.source,
+        state.ausgangslage,
+        state.sourceName ?? 'Unbekannte Quelle',
+        state.sourceType ?? 'document'
+      );
 
-      const painPointsCovered = new Set(result.data.flatMap((uc) => uc.sourcePainPoints)).size;
-      const summary = `Generated ${result.data.length} AI use cases covering ${painPointsCovered} pain points`;
-      return { success: true, agentId: 'generator', summary, durationMs: Date.now() - startTime };
+      const verified = result.finding_verifications.filter((v) => v.status === 'verified').length;
+      const flagged = result.finding_verifications.filter((v) => v.status === 'flagged').length;
+      const rejected = result.finding_verifications.filter((v) => v.status === 'rejected').length;
+
+      const summary = `Verified ${result.finding_verifications.length} findings: ${verified} verified, ${flagged} flagged, ${rejected} rejected. Quality score: ${result.quality_score}/100. ${result.missed_insights.length} missed insights found.`;
+      return { success: true, agentId: 'verifier', summary, durationMs: Date.now() - startTime };
     } catch (error) {
       return {
         success: false,
-        agentId: 'generator',
+        agentId: 'verifier',
         summary: '',
         durationMs: Date.now() - startTime,
-        error: error instanceof Error ? error.message : 'Generation failed',
+        error: error instanceof Error ? error.message : 'Verification failed',
       };
     }
   },
@@ -248,7 +265,7 @@ export const AGENT_REGISTRY = new Map<AgentId, AgentDefinition>([
   ['coordinator', orionDefinition],
   ['researcher', vegaDefinition],
   ['analyst', scoutDefinition],
-  ['generator', sparkDefinition],
+  ['verifier', sentinelDefinition],
 ]);
 
 export function getAgent(id: AgentId): AgentDefinition {

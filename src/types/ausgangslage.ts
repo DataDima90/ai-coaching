@@ -38,6 +38,7 @@ export const REIFEGRAD_SCALE: ReifegradDefinition[] = [
 export type FindingStatus = 'confirmed' | 'contested' | 'superseded';
 export type FindingConfidence = 'high' | 'medium' | 'low';
 export type FindingSeverity = 'critical' | 'high' | 'medium' | 'low';
+export type StakeholderLevel = 'operativ' | 'management' | 'c-level' | 'querschnitt';
 
 // ── Citation (source evidence) ──────────────────────────
 
@@ -72,6 +73,11 @@ export interface Finding {
   created_at: string;
   updated_at: string;
   citations: Citation[];          // Loaded via join
+  // Facets (v3)
+  affected_departments: string[];
+  affected_processes: string[];
+  stakeholder_level: StakeholderLevel | null;
+  source_count: number;           // Computed: unique source_ids in citations
 }
 
 // ── Dimension Summary ───────────────────────────────────
@@ -238,6 +244,10 @@ export interface ExtractedFinding {
   tags: string[];
   citations: CitationInput[];
   match_hint: string | null;
+  // Facets (v3)
+  affected_departments: string[];
+  affected_processes: string[];
+  stakeholder_level: StakeholderLevel;
 }
 
 export interface IdentifiedSpeaker {
@@ -270,6 +280,10 @@ export interface FindingRow {
   sort_order: number;
   created_at: string;
   updated_at: string;
+  // Facets (v3)
+  affected_departments: string[] | null;
+  affected_processes: string[] | null;
+  stakeholder_level: string | null;
 }
 
 export interface CitationRow {
@@ -295,4 +309,30 @@ export interface DimensionSummaryRow {
   confidence: string;
   created_at: string;
   updated_at: string;
+}
+
+// ── SENTINEL Verification Types ─────────────────────────
+
+export interface FindingVerification {
+  finding_title: string;
+  finding_dimension: AusganglageDimensionKey;
+  status: 'verified' | 'flagged' | 'rejected';
+  quote_accuracy: 'exact' | 'close' | 'paraphrased' | 'not_found';
+  dimension_correct: boolean;
+  issues: string[];
+  suggestion: string | null;
+}
+
+export interface MissedInsight {
+  quote: string;
+  suggested_dimension: AusganglageDimensionKey;
+  description: string;
+}
+
+export interface VerificationResult {
+  finding_verifications: FindingVerification[];
+  missed_insights: MissedInsight[];
+  consistency_issues: string[];
+  quality_score: number;
+  summary: string;
 }

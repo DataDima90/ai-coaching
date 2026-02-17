@@ -37,8 +37,8 @@ export function AgentStatsBar({ stats, projectBreakdown }: AgentStatsBarProps) {
   const statItems = [
     {
       icon: Activity,
-      value: stats?.totalPipelines ?? 0,
-      label: 'Einsaetze',
+      value: stats?.totalActions ?? 0,
+      label: 'Aktionen',
       color: 'text-primary bg-primary/10 group-hover:bg-primary/20',
     },
     {

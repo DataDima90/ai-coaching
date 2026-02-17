@@ -15,8 +15,9 @@ export async function getAgentStats(): Promise<AgentStats[]> {
 
   return ((data as Record<string, unknown>[]) ?? []).map((row) => ({
     agentId: row.agent_id as AgentId,
-    totalPipelines: Number(row.total_pipelines) || 0,
+    totalActions: Number(row.total_actions) || 0,
     totalCompletions: Number(row.total_completions) || 0,
+    totalErrors: Number(row.total_errors) || 0,
     avgDurationMs: row.avg_duration_ms != null ? Number(row.avg_duration_ms) : null,
     lastActivity: row.last_activity as string | null,
   }));
@@ -30,22 +31,19 @@ export async function getAgentActivity(
     page?: number;
     pageSize?: number;
     clientId?: string;
-    beraterName?: string;
   } = {}
 ): Promise<PaginatedResult<AgentActivityEntry>> {
-  const { page = 1, pageSize = 20, clientId, beraterName } = options;
+  const { page = 1, pageSize = 20, clientId } = options;
   const offset = (page - 1) * pageSize;
 
   let query = supabase
     .from('agent_activity_view')
     .select('*', { count: 'exact' })
     .eq('agent', agentId)
-    .in('type', ['decision', 'tool_call', 'tool_result', 'checkpoint', 'error'])
     .order('timestamp', { ascending: false })
     .range(offset, offset + pageSize - 1);
 
   if (clientId) query = query.eq('client_id', clientId);
-  if (beraterName) query = query.eq('berater_name', beraterName);
 
   const { data, error, count } = await query;
   if (error) throw new Error(`Failed to load agent activity: ${error.message}`);
@@ -55,12 +53,12 @@ export async function getAgentActivity(
     timestamp: row.timestamp as string,
     agent: row.agent as AgentId,
     type: row.type as string,
+    toolName: (row.tool_name as string) ?? undefined,
     content: row.content as string,
     durationMs: row.duration_ms != null ? Number(row.duration_ms) : undefined,
+    data: (row.data as Record<string, unknown>) ?? undefined,
     clientId: (row.client_id as string) ?? undefined,
     clientName: (row.client_name as string) ?? undefined,
-    beraterName: (row.berater_name as string) ?? undefined,
-    pipelineId: (row.pipeline_id as string) ?? undefined,
   }));
 
   return {
@@ -100,7 +98,6 @@ export async function getRecentActivity(
   const { data, error } = await supabase
     .from('agent_activity_view')
     .select('*')
-    .in('type', ['tool_call', 'tool_result', 'checkpoint'])
     .order('timestamp', { ascending: false })
     .limit(limit);
 
@@ -111,11 +108,11 @@ export async function getRecentActivity(
     timestamp: row.timestamp as string,
     agent: row.agent as AgentId,
     type: row.type as string,
+    toolName: (row.tool_name as string) ?? undefined,
     content: row.content as string,
     durationMs: row.duration_ms != null ? Number(row.duration_ms) : undefined,
+    data: (row.data as Record<string, unknown>) ?? undefined,
     clientId: (row.client_id as string) ?? undefined,
     clientName: (row.client_name as string) ?? undefined,
-    beraterName: (row.berater_name as string) ?? undefined,
-    pipelineId: (row.pipeline_id as string) ?? undefined,
   }));
 }

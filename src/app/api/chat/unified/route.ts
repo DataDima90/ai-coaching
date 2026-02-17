@@ -4,30 +4,22 @@ import { z } from 'zod';
 import { buildUnifiedSystemPrompt } from '@/lib/agents/conversational-coordinator';
 import { saveMessage } from '@/lib/db/messages';
 import { runAusgangslageExtraction } from '@/lib/stages/extract-ausgangslage';
+import { runFindingsVerification } from '@/lib/stages/verify-findings';
 import { saveFindings, loadFindingContext, loadFindings, loadDimensionSummaries, loadFindingCounts } from '@/lib/db/ausgangslage';
 import { runResearch } from '@/lib/stages/research';
-import { generateUseCases } from '@/lib/stages/generate';
-import { evaluateUseCases } from '@/lib/stages/evaluate';
-import { rankUseCases } from '@/lib/stages/rank';
-import { savePipelineResults, loadPipelineResults } from '@/lib/db/pipeline-results';
 import { saveResearch, loadResearch, markResearchRunning, markResearchFailed, hasResearch } from '@/lib/db/research';
-import { EvaluatedUseCase, RankedUseCase } from '@/types/pipeline';
 import { CLAUDE_MODEL } from '@/lib/claude';
 import { supabase } from '@/lib/db/supabase';
 import { createClient as createDbClient, updateClient as updateDbClient, archiveClient as archiveDbClient, getClient as getDbClient, addContact as addDbContact, updateContact as updateDbContact, deleteContact as deleteDbContact, listContacts as listDbContacts } from '@/lib/db/clients';
 import { saveSource, updateSourceMetadata, loadSources, deleteSource, getSource } from '@/lib/db/sources';
+import { consumeTempContent } from '@/lib/db/temp-content';
 import { loadAgentSettings } from '@/lib/db/agent-settings';
 import { parseTranscriptMetadata } from '@/lib/utils/transcript-metadata';
 import {
-  unifiedQueryClientStatus,
-  unifiedQueryPainPoints,
-  unifiedQueryUseCases,
-  unifiedQueryProcesses,
-  unifiedQueryOpportunities,
-  getDashboardOverview,
   listAllClients,
   resolveClient,
 } from '@/lib/tools/query-tools';
+import { logAgentAction } from '@/lib/db/activity';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 600; // 10 min timeout for chat (full pipeline can take 2-5 min)
@@ -121,135 +113,95 @@ export async function POST(request: Request) {
         // =================================================================
 
         query_client_status: {
-          description: 'Ruft den Pipeline-Status für einen Client ab. Optional: clientName um einen anderen Client abzufragen. Navigiert automatisch zum Client wenn ein anderer Client abgefragt wird.',
+          description: 'Ruft den Projektstatus eines Clients ab: Client-Info, Ausgangslage-Coverage (8 Dimensionen mit Findings-Anzahl), Reifegrad-Levels, Research-Status und Quellen-Anzahl. DAS ist die zentrale Status-Abfrage.',
           inputSchema: z.object({
             reason: z.string().describe('Kurze Begruendung warum der Status abgefragt wird'),
             clientName: z.string().optional().describe('Name des Clients (optional - wenn nicht angegeben, wird der aktuelle Kontext-Client verwendet)'),
             navigate: z.boolean().optional().describe('Automatisch zur Client-Seite navigieren (default: true bei Cross-Client Query)'),
           }),
           execute: async ({ clientName: queryClientName, navigate }: { reason: string; clientName?: string; navigate?: boolean }) => {
-            const result = await unifiedQueryClientStatus({
-              clientNameOrId: queryClientName,
-              defaultClientId: hasClientContext ? clientId : undefined,
-            });
-
-            // Add navigation if querying a different client
-            const shouldNavigate = navigate !== false && queryClientName && result.success;
-            if (shouldNavigate) {
+            // Resolve target client
+            let targetClientId = hasClientContext ? clientId : undefined;
+            let resolvedClientName = queryClientName;
+            if (queryClientName) {
               const resolved = await resolveClient(queryClientName);
-              if (resolved.success && resolved.client) {
-                return {
-                  ...result,
-                  panelControl: { type: 'switch_client', clientId: resolved.client.id },
-                };
+              if (!resolved.success || !resolved.client) {
+                return { success: false, error: resolved.error || 'Client nicht gefunden', suggestions: resolved.suggestions?.map(c => c.name) };
               }
+              targetClientId = resolved.client.id;
+              resolvedClientName = resolved.client.name;
             }
-            return result;
-          },
-        },
-
-        query_pain_points: {
-          description: 'Ruft Pain Points für einen Client ab. Optional: clientName um einen anderen Client abzufragen. Navigiert automatisch zum Client und zum Erkenntnisse-Tab.',
-          inputSchema: z.object({
-            clientName: z.string().optional().describe('Name des Clients (optional - wenn nicht angegeben, wird der aktuelle Kontext-Client verwendet)'),
-            severity: z.enum(['high', 'medium', 'low']).optional().describe('Filter nach Schweregrad'),
-            limit: z.number().optional().describe('Maximale Anzahl Ergebnisse'),
-            navigate: z.boolean().optional().describe('Automatisch zur Client-Seite navigieren (default: true bei Cross-Client Query)'),
-          }),
-          execute: async ({ clientName: queryClientName, severity, limit, navigate }: { clientName?: string; severity?: 'high' | 'medium' | 'low'; limit?: number; navigate?: boolean }) => {
-            const result = await unifiedQueryPainPoints(
-              {
-                clientNameOrId: queryClientName,
-                defaultClientId: hasClientContext ? clientId : undefined,
-              },
-              { severity, limit }
-            );
-
-            // Add navigation if querying (cross-client or from dashboard)
-            const shouldNavigate = navigate !== false && result.success;
-            if (shouldNavigate && queryClientName) {
-              const resolved = await resolveClient(queryClientName);
-              if (resolved.success && resolved.client) {
-                return {
-                  ...result,
-                  panelControl: { type: 'switch_client', clientId: resolved.client.id, tab: 'ausgangslage' },
-                };
-              }
+            if (!targetClientId) {
+              return { success: false, error: 'Kein Client angegeben.' };
             }
-            // If on client page, just switch tab
-            if (shouldNavigate && hasClientContext) {
-              return {
-                ...result,
-                panelControl: { type: 'navigate_tab', tab: 'ausgangslage' },
+
+            try {
+              // Load client info
+              const { data: client } = await supabase
+                .from('clients')
+                .select('id, name, industry, current_milestone, is_active, created_at')
+                .eq('id', targetClientId)
+                .single();
+
+              if (!client) return { success: false, error: 'Client nicht gefunden.' };
+
+              // Load Ausgangslage coverage
+              const counts = await loadFindingCounts(targetClientId);
+              const allDimensions = ['strategie', 'prozesse', 'daten', 'technologie', 'organisation', 'schmerzpunkte', 'erwartungen', 'rahmenbedingungen'];
+              const covered = allDimensions.filter((d) => (counts[d as keyof typeof counts] ?? 0) > 0);
+              const missing = allDimensions.filter((d) => (counts[d as keyof typeof counts] ?? 0) === 0);
+              const totalFindings = Object.values(counts).reduce((sum, n) => sum + (n ?? 0), 0);
+
+              // Load dimension summaries (Reifegrad levels)
+              const summaries = await loadDimensionSummaries(targetClientId);
+
+              // Check research status
+              const hasResearchData = await hasResearch(targetClientId);
+
+              // Load sources with details
+              const sources = await loadSources(targetClientId);
+
+              const result = {
+                success: true,
+                client: {
+                  id: client.id,
+                  name: client.name,
+                  industry: client.industry,
+                  milestone: client.current_milestone,
+                  isActive: client.is_active,
+                  createdAt: client.created_at,
+                },
+                ausgangslage: {
+                  totalFindings,
+                  countsByDimension: counts,
+                  coveredDimensions: covered,
+                  missingDimensions: missing,
+                  dimensionSummaries: summaries.map(s => ({
+                    dimension: s.dimension,
+                    reifegrad: s.reifegrad,
+                    keyInsight: s.key_insight,
+                    findingCount: s.finding_count,
+                  })),
+                },
+                hasResearch: hasResearchData,
+                sourceCount: sources.length,
+                sources: sources.map(s => ({
+                  id: s.id,
+                  name: s.name,
+                  type: s.type,
+                  analysisStatus: (s.metadata as Record<string, unknown>)?.status ?? 'not_analyzed',
+                })),
               };
-            }
-            return result;
-          },
-        },
 
-        query_processes: {
-          description: 'Ruft identifizierte Prozesse für einen Client ab. Optional: clientName um einen anderen Client abzufragen. Navigiert zum Erkenntnisse Tab.',
-          inputSchema: z.object({
-            reason: z.string().describe('Kurze Begruendung warum Prozesse abgefragt werden'),
-            clientName: z.string().optional().describe('Name des Clients (optional)'),
-            navigate: z.boolean().optional().describe('Automatisch zur Client-Seite navigieren'),
-          }),
-          execute: async ({ clientName: queryClientName, navigate }: { reason: string; clientName?: string; navigate?: boolean }) => {
-            const result = await unifiedQueryProcesses({
-              clientNameOrId: queryClientName,
-              defaultClientId: hasClientContext ? clientId : undefined,
-            });
-
-            const shouldNavigate = navigate !== false && result.success;
-            if (shouldNavigate && queryClientName) {
-              const resolved = await resolveClient(queryClientName);
-              if (resolved.success && resolved.client) {
-                return {
-                  ...result,
-                  panelControl: { type: 'switch_client', clientId: resolved.client.id, tab: 'ausgangslage' },
-                };
+              // Add navigation if querying a different client
+              const shouldNavigate = navigate !== false && queryClientName;
+              if (shouldNavigate) {
+                return { ...result, panelControl: { type: 'switch_client', clientId: targetClientId } };
               }
+              return result;
+            } catch (error) {
+              return { success: false, error: error instanceof Error ? error.message : 'Status-Abfrage fehlgeschlagen' };
             }
-            if (shouldNavigate && hasClientContext) {
-              return {
-                ...result,
-                panelControl: { type: 'navigate_tab', tab: 'ausgangslage' },
-              };
-            }
-            return result;
-          },
-        },
-
-        query_opportunities: {
-          description: 'Ruft identifizierte Opportunities für einen Client ab. Optional: clientName um einen anderen Client abzufragen. Navigiert zum Erkenntnisse Tab.',
-          inputSchema: z.object({
-            reason: z.string().describe('Kurze Begruendung warum Opportunities abgefragt werden'),
-            clientName: z.string().optional().describe('Name des Clients (optional)'),
-            navigate: z.boolean().optional().describe('Automatisch zur Client-Seite navigieren'),
-          }),
-          execute: async ({ clientName: queryClientName, navigate }: { reason: string; clientName?: string; navigate?: boolean }) => {
-            const result = await unifiedQueryOpportunities({
-              clientNameOrId: queryClientName,
-              defaultClientId: hasClientContext ? clientId : undefined,
-            });
-
-            const shouldNavigate = navigate !== false && result.success;
-            if (shouldNavigate && queryClientName) {
-              const resolved = await resolveClient(queryClientName);
-              if (resolved.success && resolved.client) {
-                return {
-                  ...result,
-                  panelControl: { type: 'switch_client', clientId: resolved.client.id, tab: 'ausgangslage' },
-                };
-              }
-            }
-            if (shouldNavigate && hasClientContext) {
-              return {
-                ...result,
-                panelControl: { type: 'navigate_tab', tab: 'ausgangslage' },
-              };
-            }
-            return result;
           },
         },
 
@@ -331,60 +283,50 @@ export async function POST(request: Request) {
           },
         },
 
-        query_use_cases: {
-          description: 'Ruft Use Cases für einen Client ab. Optional: clientName um einen anderen Client abzufragen. Navigiert automatisch zum Use Cases Tab.',
-          inputSchema: z.object({
-            clientName: z.string().optional().describe('Name des Clients (optional)'),
-            topFiveOnly: z.boolean().optional().describe('Nur Top 5 Use Cases abrufen'),
-            minFeasibility: z.number().optional().describe('Mindest-Feasibility-Score (1-10)'),
-            minBusinessImpact: z.number().optional().describe('Mindest-Business-Impact-Score (1-10)'),
-            limit: z.number().optional().describe('Maximale Anzahl Ergebnisse'),
-            navigate: z.boolean().optional().describe('Automatisch zur Client-Seite navigieren'),
-          }),
-          execute: async ({ clientName: queryClientName, topFiveOnly, minFeasibility, minBusinessImpact, limit, navigate }: {
-            clientName?: string;
-            topFiveOnly?: boolean;
-            minFeasibility?: number;
-            minBusinessImpact?: number;
-            limit?: number;
-            navigate?: boolean;
-          }) => {
-            const result = await unifiedQueryUseCases(
-              {
-                clientNameOrId: queryClientName,
-                defaultClientId: hasClientContext ? clientId : undefined,
-              },
-              { topFiveOnly, minFeasibility, minBusinessImpact, limit }
-            );
-
-            const shouldNavigate = navigate !== false && result.success;
-            if (shouldNavigate && queryClientName) {
-              const resolved = await resolveClient(queryClientName);
-              if (resolved.success && resolved.client) {
-                return {
-                  ...result,
-                  panelControl: { type: 'switch_client', clientId: resolved.client.id, tab: 'handlungsfelder' },
-                };
-              }
-            }
-            // If on client page, just switch tab
-            if (shouldNavigate && hasClientContext) {
-              return {
-                ...result,
-                panelControl: { type: 'navigate_tab', tab: 'handlungsfelder' },
-              };
-            }
-            return result;
-          },
-        },
-
         get_dashboard_overview: {
-          description: 'Ruft Übersicht aller Clients ab. Zeigt Pipeline-Status pro Client.',
+          description: 'Ruft Übersicht aller Clients ab mit Ausgangslage-Coverage, Research-Status und Quellen-Anzahl pro Client.',
           inputSchema: z.object({
             activeOnly: z.boolean().optional().describe('Nur aktive Clients'),
           }),
           execute: async ({ activeOnly }: { activeOnly?: boolean }) => {
-            return await getDashboardOverview({ activeOnly });
+            try {
+              let query = supabase
+                .from('clients')
+                .select('id, name, industry, current_milestone, is_active, created_at')
+                .order('created_at', { ascending: false });
+
+              if (activeOnly) {
+                query = query.eq('is_active', true);
+              }
+
+              const { data: clients, error } = await query;
+              if (error) throw new Error(error.message);
+
+              const overview = await Promise.all((clients ?? []).map(async (client) => {
+                const counts = await loadFindingCounts(client.id);
+                const allDimensions = ['strategie', 'prozesse', 'daten', 'technologie', 'organisation', 'schmerzpunkte', 'erwartungen', 'rahmenbedingungen'];
+                const totalFindings = Object.values(counts).reduce((sum, n) => sum + (n ?? 0), 0);
+                const coveredDimensions = allDimensions.filter(d => (counts[d as keyof typeof counts] ?? 0) > 0);
+                const hasResearchData = await hasResearch(client.id);
+                const sources = await loadSources(client.id);
+
+                return {
+                  clientId: client.id,
+                  name: client.name,
+                  industry: client.industry,
+                  milestone: client.current_milestone,
+                  isActive: client.is_active,
+                  totalFindings,
+                  coveredDimensions: coveredDimensions.length,
+                  hasResearch: hasResearchData,
+                  sourceCount: sources.length,
+                };
+              }));
+
+              return { success: true, clients: overview, totalClients: overview.length };
+            } catch (error) {
+              return { success: false, error: error instanceof Error ? error.message : 'Dashboard-Abfrage fehlgeschlagen' };
+            }
           },
         },
 
@@ -425,6 +367,9 @@ export async function POST(request: Request) {
             }
 
             try {
+              // Log: VEGA starts research
+              logAgentAction({ clientId: targetClientId, agent: 'researcher', type: 'tool_call', toolName: 'run_client_research', content: `Research gestartet für "${companyName}"` });
+
               await markResearchRunning(targetClientId, companyName);
 
               const startTime = Date.now();
@@ -467,6 +412,9 @@ export async function POST(request: Request) {
               const highCount = confidences.filter((c) => c === 'high').length;
               const mediumCount = confidences.filter((c) => c === 'medium').length;
 
+              // Log: VEGA completed research
+              logAgentAction({ clientId: targetClientId, agent: 'researcher', type: 'tool_result', toolName: 'run_client_research', content: `Research abgeschlossen für "${companyName}": ${highCount} high, ${mediumCount} medium confidence. Branche: ${result.detectedIndustry ?? 'unbekannt'}`, durationMs, data: { searchCount: result.searchCount, overallConfidence: result.overallConfidence } });
+
               return {
                 success: true,
                 researchId: saved.id,
@@ -480,6 +428,9 @@ export async function POST(request: Request) {
                 panelControl: { type: 'navigate_tab', tab: 'profil' },
               };
             } catch (error) {
+              // Log: VEGA failed
+              logAgentAction({ clientId: targetClientId, agent: 'researcher', type: 'error', toolName: 'run_client_research', content: error instanceof Error ? error.message : 'Research failed' });
+
               await markResearchFailed(targetClientId, error instanceof Error ? error.message : 'Research failed');
               return { success: false, error: error instanceof Error ? error.message : 'Research fehlgeschlagen' };
             }
@@ -577,6 +528,9 @@ export async function POST(request: Request) {
                 beraterId
               );
 
+              // Log: ORION created client
+              logAgentAction({ clientId: newClient.id, agent: 'coordinator', type: 'tool_result', toolName: 'create_client', content: `Client "${newClient.name}" angelegt${industry ? ` (${industry})` : ''}` });
+
               return {
                 success: true,
                 clientId: newClient.id,
@@ -635,6 +589,9 @@ export async function POST(request: Request) {
               if (updates.current_milestone) changes.push(`Milestone: "${updates.current_milestone}"`);
               if (updates.is_active !== undefined) changes.push(`Status: ${updates.is_active ? 'aktiv' : 'inaktiv'}`);
 
+              // Log: ORION updated client
+              logAgentAction({ clientId: resolved.client.id, agent: 'coordinator', type: 'tool_result', toolName: 'update_client', content: `Client "${resolved.client.name}" aktualisiert: ${changes.join(', ')}` });
+
               return {
                 success: true,
                 clientId: updated.id,
@@ -685,6 +642,9 @@ export async function POST(request: Request) {
               }
 
               const archived = await archiveDbClient(resolved.client.id);
+
+              // Log: ORION archived client
+              logAgentAction({ clientId: resolved.client.id, agent: 'coordinator', type: 'tool_result', toolName: 'archive_client', content: `Client "${archived.name}" archiviert` });
 
               return {
                 success: true,
@@ -746,6 +706,9 @@ export async function POST(request: Request) {
                 phone: phone?.trim(),
                 isPrimary: shouldBePrimary,
               });
+
+              // Log: ORION added contact
+              logAgentAction({ clientId: resolved.client.id, agent: 'coordinator', type: 'tool_result', toolName: 'add_contact', content: `Kontakt "${contactName}" hinzugefügt${role ? ` (${role})` : ''}` });
 
               return {
                 success: true,
@@ -882,6 +845,9 @@ export async function POST(request: Request) {
 
               await deleteDbContact(match.id);
 
+              // Log: ORION deleted contact
+              logAgentAction({ clientId: resolved.client.id, agent: 'coordinator', type: 'tool_result', toolName: 'delete_contact', content: `Kontakt "${match.name}" gelöscht` });
+
               return {
                 success: true,
                 deletedContact: { name: match.name, role: match.role },
@@ -899,7 +865,7 @@ export async function POST(request: Request) {
         },
 
         // =================================================================
-        // Pipeline Tools (require specific client context)
+        // Analysis Tools (SCOUT — Ausgangslage Extraction)
         // =================================================================
 
         extract_insights: {
@@ -934,6 +900,26 @@ export async function POST(request: Request) {
                 if (!source) {
                   return { success: false, error: `Quelle mit ID "${sourceId}" nicht gefunden.` };
                 }
+
+                // Hard-guard: prevent re-analysis of already completed sources
+                const sourceStatus = (source.metadata as Record<string, unknown>)?.status;
+                if (sourceStatus === 'completed') {
+                  return {
+                    success: false,
+                    error: `Die Quelle "${source.name}" wurde bereits analysiert. Eine erneute Analyse ist nicht nötig. Nutze query_findings um die bestehenden Erkenntnisse abzurufen, oder query_sources um andere unanalysierte Quellen zu finden.`,
+                    alreadyAnalyzed: true,
+                    sourceName: source.name,
+                  };
+                }
+                if (sourceStatus === 'analyzing') {
+                  return {
+                    success: false,
+                    error: `Die Quelle "${source.name}" wird gerade analysiert. Bitte warte bis die laufende Analyse abgeschlossen ist.`,
+                    currentlyAnalyzing: true,
+                    sourceName: source.name,
+                  };
+                }
+
                 sourceContent = source.content;
                 // Mark source as analyzing
                 await updateSourceMetadata(sourceId, { status: 'analyzing' });
@@ -948,6 +934,9 @@ export async function POST(request: Request) {
               } else {
                 return { success: false, error: 'Entweder sourceId oder transcript muss angegeben werden.' };
               }
+
+              // Log: SCOUT starts analysis
+              logAgentAction({ clientId: targetClientId, agent: 'analyst', type: 'tool_call', toolName: 'extract_insights', content: `Ausgangslage-Analyse gestartet${resolvedSourceId ? ` (Quelle: ${sourceId})` : ' (direkter Text)'}` });
 
               // ── Ausgangslage extraction (SCOUT v2) ──
               // Load existing findings for accumulation context
@@ -966,6 +955,20 @@ export async function POST(request: Request) {
                 'transcript',
                 existingFindings
               );
+
+              // ── SENTINEL: Automatic QA verification (non-blocking) ──
+              let verificationResult: import('@/types/ausgangslage').VerificationResult | null = null;
+              try {
+                verificationResult = await runFindingsVerification(
+                  sourceContent,
+                  ausgangslageResult,
+                  resolvedSourceName,
+                  resolvedSourceId ? 'transcript' : 'document'
+                );
+              } catch (verificationError) {
+                console.error('SENTINEL verification failed (non-blocking):', verificationError);
+                // Verification is non-blocking — extraction succeeds even if SENTINEL fails
+              }
 
               // Save findings with accumulation (append, don't replace)
               const accResult = await saveFindings(
@@ -1034,6 +1037,9 @@ export async function POST(request: Request) {
                 });
               }
 
+              // Log: SCOUT completed analysis
+              logAgentAction({ clientId: targetClientId, agent: 'analyst', type: 'tool_result', toolName: 'extract_insights', content: `Analyse abgeschlossen: ${ausgangslageResult.findings.length} Findings (${accResult.created} neu, ${accResult.updated} aktualisiert)`, data: { findingsTotal: ausgangslageResult.findings.length, created: accResult.created, updated: accResult.updated, contactsCreated } });
+
               return {
                 success: true,
                 findings: ausgangslageResult.findings.length,
@@ -1042,172 +1048,43 @@ export async function POST(request: Request) {
                 contactsCreated,
                 identifiedSpeakers: ausgangslageResult.identified_speakers,
                 summary: ausgangslageResult.source_summary,
+                clientDataChanged: true,
                 panelControl: { type: 'navigate_tab', tab: 'ausgangslage' },
+                // ── SENTINEL verification results ──
+                verification: verificationResult ? {
+                  qualityScore: verificationResult.quality_score,
+                  summary: verificationResult.summary,
+                  verifiedCount: verificationResult.finding_verifications.filter(v => v.status === 'verified').length,
+                  flaggedCount: verificationResult.finding_verifications.filter(v => v.status === 'flagged').length,
+                  rejectedCount: verificationResult.finding_verifications.filter(v => v.status === 'rejected').length,
+                  missedInsightsCount: verificationResult.missed_insights.length,
+                  consistencyIssueCount: verificationResult.consistency_issues.length,
+                  flaggedFindings: verificationResult.finding_verifications
+                    .filter(v => v.status === 'flagged' || v.status === 'rejected')
+                    .map(v => ({
+                      title: v.finding_title,
+                      status: v.status,
+                      quoteAccuracy: v.quote_accuracy,
+                      dimensionCorrect: v.dimension_correct,
+                      issues: v.issues,
+                      suggestion: v.suggestion,
+                    })),
+                  missedInsights: verificationResult.missed_insights.map(m => ({
+                    quote: m.quote.slice(0, 200),
+                    dimension: m.suggested_dimension,
+                    description: m.description,
+                  })),
+                  consistencyIssues: verificationResult.consistency_issues,
+                } : null,
               };
             } catch (error) {
+              // Log: SCOUT failed
+              logAgentAction({ clientId: targetClientId, agent: 'analyst', type: 'error', toolName: 'extract_insights', content: error instanceof Error ? error.message : 'Extraction failed' });
+
               return {
                 success: false,
                 error: error instanceof Error ? error.message : 'Extraction failed',
               };
-            }
-          },
-        },
-
-        generate_use_cases: {
-          description: 'Generates 8-15 AI/GenAI use cases from previously extracted insights. Only call after extract_insights has completed.',
-          inputSchema: z.object({
-            context: z.string().describe('Brief description of why generation is being triggered'),
-            clientName: z.string().optional().describe('Client name (uses context client if not specified)'),
-          }),
-          execute: async ({ clientName: targetClientName }: { context: string; clientName?: string }) => {
-            // Resolve the target client
-            let targetClientId = clientId;
-            if (targetClientName) {
-              const resolved = await resolveClient(targetClientName);
-              if (!resolved.success || !resolved.client) {
-                return { success: false, error: resolved.error || 'Client nicht gefunden' };
-              }
-              targetClientId = resolved.client.id;
-            }
-
-            if (!targetClientId) {
-              return { success: false, error: 'Kein Client angegeben.' };
-            }
-
-            try {
-              const results = await loadPipelineResults(targetClientId);
-              if (!results?.extraction) {
-                return { success: false, error: 'No extraction results found. Run extract_insights first.' };
-              }
-              const genResult = await generateUseCases(results.extraction);
-              if (!genResult.success || !genResult.data) {
-                return { success: false, error: genResult.errors?.join(', ') || 'Generation failed' };
-              }
-              await savePipelineResults(targetClientId, { use_cases: genResult.data });
-              return {
-                success: true,
-                count: genResult.data.length,
-                titles: genResult.data.map((uc) => uc.title),
-              };
-            } catch (error) {
-              return { success: false, error: error instanceof Error ? error.message : 'Generation failed' };
-            }
-          },
-        },
-
-        evaluate_use_cases: {
-          description: 'Evaluates generated use cases for feasibility, business impact, and technical complexity. Only call after generate_use_cases has completed.',
-          inputSchema: z.object({
-            context: z.string().describe('Brief description of why evaluation is being triggered'),
-            clientName: z.string().optional().describe('Client name (uses context client if not specified)'),
-          }),
-          execute: async ({ clientName: targetClientName }: { context: string; clientName?: string }) => {
-            // Resolve the target client
-            let targetClientId = clientId;
-            if (targetClientName) {
-              const resolved = await resolveClient(targetClientName);
-              if (!resolved.success || !resolved.client) {
-                return { success: false, error: resolved.error || 'Client nicht gefunden' };
-              }
-              targetClientId = resolved.client.id;
-            }
-
-            if (!targetClientId) {
-              return { success: false, error: 'Kein Client angegeben.' };
-            }
-
-            try {
-              const results = await loadPipelineResults(targetClientId);
-              if (!results?.extraction || !results?.use_cases) {
-                return { success: false, error: 'Need extraction and use cases first.' };
-              }
-              const evalResult = await evaluateUseCases(results.use_cases, results.extraction.summary);
-              if (!evalResult.success || !evalResult.data) {
-                return { success: false, error: evalResult.errors?.join(', ') || 'Evaluation failed' };
-              }
-              // Build EvaluatedUseCase[] by joining evaluations with use cases
-              const evaluatedUseCases: EvaluatedUseCase[] = results.use_cases
-                .map((uc) => {
-                  const evaluation = evalResult.data!.find((e) => e.useCaseId === uc.id);
-                  return { useCase: uc, evaluation: evaluation! };
-                })
-                .filter((euc) => euc.evaluation);
-              await savePipelineResults(targetClientId, { evaluated_use_cases: evaluatedUseCases });
-              return {
-                success: true,
-                count: evaluatedUseCases.length,
-                summary: evaluatedUseCases.map((euc) => ({
-                  title: euc.useCase.title,
-                  feasibility: euc.evaluation.feasibility.score,
-                  impact: euc.evaluation.businessImpact.score,
-                })),
-              };
-            } catch (error) {
-              return { success: false, error: error instanceof Error ? error.message : 'Evaluation failed' };
-            }
-          },
-        },
-
-        rank_use_cases: {
-          description: 'Ranks evaluated use cases and identifies Top 5 with transparent methodology. Only call after evaluate_use_cases has completed.',
-          inputSchema: z.object({
-            context: z.string().describe('Brief description of why ranking is being triggered'),
-            clientName: z.string().optional().describe('Client name (uses context client if not specified)'),
-          }),
-          execute: async ({ clientName: targetClientName }: { context: string; clientName?: string }) => {
-            // Resolve the target client
-            let targetClientId = clientId;
-            if (targetClientName) {
-              const resolved = await resolveClient(targetClientName);
-              if (!resolved.success || !resolved.client) {
-                return { success: false, error: resolved.error || 'Client nicht gefunden' };
-              }
-              targetClientId = resolved.client.id;
-            }
-
-            if (!targetClientId) {
-              return { success: false, error: 'Kein Client angegeben.' };
-            }
-
-            try {
-              const results = await loadPipelineResults(targetClientId);
-              if (!results?.extraction || !results?.evaluated_use_cases) {
-                return { success: false, error: 'Need extraction and evaluated use cases first.' };
-              }
-              const rankResult = await rankUseCases(results.evaluated_use_cases, results.extraction.summary);
-              if (!rankResult.success || !rankResult.data) {
-                return { success: false, error: rankResult.errors?.join(', ') || 'Ranking failed' };
-              }
-              // Build full RankedUseCase[] and RankingResult by joining
-              const rankedUseCases: RankedUseCase[] = rankResult.data.rankedUseCases
-                .map((raw) => {
-                  const euc = results.evaluated_use_cases!.find((e) => e.useCase.id === raw.useCaseId);
-                  return {
-                    rank: raw.rank,
-                    useCase: euc!.useCase,
-                    evaluation: euc!.evaluation,
-                    isTopFive: raw.isTopFive,
-                    rankingRationale: raw.rankingRationale,
-                    compositeScore: raw.compositeScore,
-                  };
-                })
-                .filter((ruc) => ruc.useCase);
-              const ranking = {
-                rankedUseCases,
-                methodology: rankResult.data.methodology,
-                clientPriorities: rankResult.data.clientPriorities,
-                scoringBreakdown: rankResult.data.scoringBreakdown,
-              };
-              await savePipelineResults(targetClientId, { ranking });
-              const topFive = rankedUseCases.filter((ruc) => ruc.isTopFive);
-              return {
-                success: true,
-                totalRanked: rankedUseCases.length,
-                topFive: topFive.map((ruc) => ({ rank: ruc.rank, title: ruc.useCase.title, score: ruc.compositeScore })),
-                methodology: rankResult.data.methodology,
-              };
-            } catch (error) {
-              return { success: false, error: error instanceof Error ? error.message : 'Ranking failed' };
             }
           },
         },
@@ -1217,15 +1094,17 @@ export async function POST(request: Request) {
         // =================================================================
 
         save_source: {
-          description: 'Speichert eine Quelle (Transkript, Fragebogen, Dokument, etc.) für einen Client. OHNE Analyse. Nutze wenn der Nutzer eine Quelle teilt und du sie zuordnen willst. Frage anschließend ob die Analyse gestartet werden soll.',
+          description: 'Speichert eine Quelle (Transkript, Fragebogen, Dokument, etc.) permanent für einen Client. PFLICHT bei jeder Nachricht mit [AKTION ERFORDERLICH: tempContentId=...] Marker! Ohne diesen Aufruf geht der Text nach 1h verloren. Nutze tempContentId bei langen Texten, content bei kurzen.',
           inputSchema: z.object({
-            content: z.string().describe('Der vollständige Inhalt der Quelle'),
+            content: z.string().optional().describe('Der Inhalt der Quelle (NUR fuer kurze Texte). Bei langen Texten mit tempContentId NICHT den gekuerzten Preview hier einfuegen!'),
+            tempContentId: z.string().optional().describe('ID des vorgespeicherten Inhalts aus dem Temp-Store (bei langen Texten mit tempContentId=... Marker)'),
             sourceType: z.enum(['transcript', 'questionnaire', 'research', 'document', 'other']).describe('Typ der Quelle'),
             sourceName: z.string().describe('Name/Titel der Quelle'),
             clientName: z.string().optional().describe('Client-Name (optional, nutzt Kontext-Client)'),
           }),
-          execute: async ({ content, sourceType, sourceName, clientName: targetClientName }: {
-            content: string;
+          execute: async ({ content, tempContentId, sourceType, sourceName, clientName: targetClientName }: {
+            content?: string;
+            tempContentId?: string;
             sourceType: 'transcript' | 'questionnaire' | 'research' | 'document' | 'other';
             sourceName: string;
             clientName?: string;
@@ -1243,19 +1122,39 @@ export async function POST(request: Request) {
             }
 
             try {
+              // Resolve content: either from temp store or directly provided
+              let resolvedContent: string;
+
+              if (tempContentId) {
+                const temp = await consumeTempContent(tempContentId);
+                if (!temp) {
+                  return { success: false, error: `Temp-Content "${tempContentId}" nicht gefunden oder bereits abgelaufen. Bitte den Nutzer bitten, den Text erneut einzufügen.` };
+                }
+                resolvedContent = temp.content;
+              } else if (content) {
+                resolvedContent = content;
+              } else {
+                return { success: false, error: 'Entweder content oder tempContentId muss angegeben werden.' };
+              }
+
               // Parse metadata for transcripts
               const metadata: Record<string, unknown> = {};
               if (sourceType === 'transcript') {
-                Object.assign(metadata, parseTranscriptMetadata(content));
+                Object.assign(metadata, parseTranscriptMetadata(resolvedContent));
               }
 
-              const saved = await saveSource(targetClientId, sourceType, sourceName, content, metadata);
+              const saved = await saveSource(targetClientId, sourceType, sourceName, resolvedContent, metadata);
+
+              // Log: ORION saved source
+              const wordCount = resolvedContent.split(/\s+/).filter(Boolean).length;
+              logAgentAction({ clientId: targetClientId, agent: 'coordinator', type: 'tool_result', toolName: 'save_source', content: `Quelle "${sourceName}" gespeichert (${sourceType}, ${wordCount} Wörter${tempContentId ? ', via temp-store' : ''})` });
 
               return {
                 success: true,
                 sourceId: saved.id,
                 sourceName: saved.name,
                 sourceType: saved.type,
+                wordCount,
                 panelControl: { type: 'navigate_tab', tab: 'daten' },
               };
             } catch (error) {
@@ -1301,6 +1200,10 @@ export async function POST(request: Request) {
               }
 
               await deleteSource(match.id);
+
+              // Log: ORION deleted source
+              logAgentAction({ clientId: targetClientId, agent: 'coordinator', type: 'tool_result', toolName: 'delete_source', content: `Quelle "${match.name}" gelöscht` });
+
               return {
                 success: true,
                 deletedSourceName: match.name,
@@ -1309,6 +1212,51 @@ export async function POST(request: Request) {
               };
             } catch (error) {
               return { success: false, error: error instanceof Error ? error.message : 'Löschen fehlgeschlagen' };
+            }
+          },
+        },
+
+        query_sources: {
+          description: 'Listet alle gespeicherten Quellen eines Clients auf (Transkripte, Fragebögen, Dokumente, Research). Zeigt ID, Name, Typ und Analyse-Status. Nutze dieses Tool um eine sourceId zu finden bevor du extract_insights aufrufst — z.B. wenn der Nutzer sagt "analysiere das Interview" und die Quelle bereits gespeichert ist.',
+          inputSchema: z.object({
+            clientName: z.string().optional().describe('Client-Name (optional, nutzt Kontext-Client)'),
+            sourceType: z.enum(['transcript', 'questionnaire', 'research', 'document', 'other']).optional().describe('Filtern nach Quellen-Typ'),
+          }),
+          execute: async ({ clientName: queryClientName, sourceType }: { clientName?: string; sourceType?: string }) => {
+            let targetClientId = clientId;
+            if (queryClientName) {
+              const resolved = await resolveClient(queryClientName);
+              if (!resolved.success || !resolved.client) {
+                return { success: false, error: resolved.error || 'Client nicht gefunden', suggestions: resolved.suggestions?.map(c => c.name) };
+              }
+              targetClientId = resolved.client.id;
+            }
+            if (!targetClientId) {
+              return { success: false, error: 'Kein Client angegeben. Bitte gib den Client-Namen an.' };
+            }
+
+            try {
+              let sources = await loadSources(targetClientId);
+
+              // Filter by type if specified
+              if (sourceType) {
+                sources = sources.filter((s) => s.type === sourceType);
+              }
+
+              return {
+                success: true,
+                totalSources: sources.length,
+                sources: sources.map((s) => ({
+                  id: s.id,
+                  name: s.name,
+                  type: s.type,
+                  analysisStatus: (s.metadata as Record<string, unknown>)?.status ?? 'not_analyzed',
+                  createdAt: s.created_at,
+                })),
+                panelControl: { type: 'navigate_tab', tab: 'daten' },
+              };
+            } catch (error) {
+              return { success: false, error: error instanceof Error ? error.message : 'Quellen-Abfrage fehlgeschlagen' };
             }
           },
         },

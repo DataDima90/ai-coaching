@@ -4,14 +4,12 @@ import type { AgentId } from '@/types/agent';
 import {
   Network,
   ScanSearch,
-  Sparkles,
-  BarChart3,
-  ArrowUpDown,
   Globe,
+  ShieldCheck,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-// Theme classes for all 6 agents (including synthesizer)
+// Theme classes for all 5 agents (v3: COMPASS merged into PRISM, ATLAS deferred)
 export const AGENT_THEME_CLASSES: Record<AgentId, {
   text: string;
   border: string;
@@ -32,46 +30,6 @@ export const AGENT_THEME_CLASSES: Record<AgentId, {
     avatarRing: 'ring-primary/20',
     glowColor: 'shadow-primary/25',
   },
-  analyst: {
-    text: 'text-blue-600 dark:text-blue-400',
-    border: 'border-blue-500/30',
-    dot: 'bg-blue-600 dark:bg-blue-400',
-    bg: 'bg-blue-500/10',
-    gradient: 'from-blue-500/20 to-blue-500/5',
-    avatarBg: 'bg-gradient-to-br from-blue-500/25 to-blue-500/10',
-    avatarRing: 'ring-blue-500/20',
-    glowColor: 'shadow-blue-500/25',
-  },
-  generator: {
-    text: 'text-emerald-600 dark:text-emerald-400',
-    border: 'border-emerald-500/30',
-    dot: 'bg-emerald-600 dark:bg-emerald-400',
-    bg: 'bg-emerald-500/10',
-    gradient: 'from-emerald-500/20 to-emerald-500/5',
-    avatarBg: 'bg-gradient-to-br from-emerald-500/25 to-emerald-500/10',
-    avatarRing: 'ring-emerald-500/20',
-    glowColor: 'shadow-emerald-500/25',
-  },
-  evaluator: {
-    text: 'text-amber-600 dark:text-amber-400',
-    border: 'border-amber-500/30',
-    dot: 'bg-amber-600 dark:bg-amber-400',
-    bg: 'bg-amber-500/10',
-    gradient: 'from-amber-500/20 to-amber-500/5',
-    avatarBg: 'bg-gradient-to-br from-amber-500/25 to-amber-500/10',
-    avatarRing: 'ring-amber-500/20',
-    glowColor: 'shadow-amber-500/25',
-  },
-  ranker: {
-    text: 'text-rose-600 dark:text-rose-400',
-    border: 'border-rose-500/30',
-    dot: 'bg-rose-600 dark:bg-rose-400',
-    bg: 'bg-rose-500/10',
-    gradient: 'from-rose-500/20 to-rose-500/5',
-    avatarBg: 'bg-gradient-to-br from-rose-500/25 to-rose-500/10',
-    avatarRing: 'ring-rose-500/20',
-    glowColor: 'shadow-rose-500/25',
-  },
   researcher: {
     text: 'text-cyan-600 dark:text-cyan-400',
     border: 'border-cyan-500/30',
@@ -82,15 +40,25 @@ export const AGENT_THEME_CLASSES: Record<AgentId, {
     avatarRing: 'ring-cyan-500/20',
     glowColor: 'shadow-cyan-500/25',
   },
-  synthesizer: {
-    text: 'text-violet-600 dark:text-violet-400',
-    border: 'border-violet-500/30',
-    dot: 'bg-violet-600 dark:bg-violet-400',
-    bg: 'bg-violet-500/10',
-    gradient: 'from-violet-500/20 to-violet-500/5',
-    avatarBg: 'bg-gradient-to-br from-violet-500/25 to-violet-500/10',
-    avatarRing: 'ring-violet-500/20',
-    glowColor: 'shadow-violet-500/25',
+  analyst: {
+    text: 'text-blue-600 dark:text-blue-400',
+    border: 'border-blue-500/30',
+    dot: 'bg-blue-600 dark:bg-blue-400',
+    bg: 'bg-blue-500/10',
+    gradient: 'from-blue-500/20 to-blue-500/5',
+    avatarBg: 'bg-gradient-to-br from-blue-500/25 to-blue-500/10',
+    avatarRing: 'ring-blue-500/20',
+    glowColor: 'shadow-blue-500/25',
+  },
+  verifier: {
+    text: 'text-rose-600 dark:text-rose-400',
+    border: 'border-rose-500/30',
+    dot: 'bg-rose-600 dark:bg-rose-400',
+    bg: 'bg-rose-500/10',
+    gradient: 'from-rose-500/20 to-rose-500/5',
+    avatarBg: 'bg-gradient-to-br from-rose-500/25 to-rose-500/10',
+    avatarRing: 'ring-rose-500/20',
+    glowColor: 'shadow-rose-500/25',
   },
 };
 
@@ -99,10 +67,7 @@ const AGENT_NAMES: Record<AgentId, string> = {
   coordinator: 'ORION',
   researcher: 'VEGA',
   analyst: 'SCOUT',
-  generator: 'SPARK',
-  evaluator: 'PRISM',
-  ranker: 'COMPASS',
-  synthesizer: 'ATLAS',
+  verifier: 'SENTINEL',
 };
 
 // Agent role labels (short)
@@ -110,10 +75,7 @@ const AGENT_ROLES: Record<AgentId, string> = {
   coordinator: 'Teamleitung',
   researcher: 'Rechercheur',
   analyst: 'Analyst',
-  generator: 'Ideengeber',
-  evaluator: 'Bewerter',
-  ranker: 'Stratege',
-  synthesizer: 'Synthesizer',
+  verifier: 'Verifizierer',
 };
 
 // Agent Lucide icons
@@ -121,10 +83,7 @@ const AGENT_ICONS: Record<AgentId, React.ComponentType<{ className?: string; siz
   coordinator: Network,
   researcher: Globe,
   analyst: ScanSearch,
-  generator: Sparkles,
-  evaluator: BarChart3,
-  ranker: ArrowUpDown,
-  synthesizer: Globe,
+  verifier: ShieldCheck,
 };
 
 interface AgentBadgeProps {

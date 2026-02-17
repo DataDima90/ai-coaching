@@ -16,10 +16,9 @@ const TOOL_GROUPS = [
     label: 'Pipeline',
     description: 'Analyse-Schritte',
     tools: [
-      { name: 'extract_insights', label: 'Extraktion', agent: 'SCOUT' },
-      { name: 'generate_use_cases', label: 'Use-Case-Generierung', agent: 'SPARK' },
-      { name: 'evaluate_use_cases', label: 'Bewertung', agent: 'PRISM' },
-      { name: 'rank_use_cases', label: 'Ranking', agent: 'COMPASS' },
+      { name: 'research_company', label: 'Unternehmens-Research', agent: 'VEGA' },
+      { name: 'extract_insights', label: 'Ausgangslage-Analyse', agent: 'SCOUT' },
+      { name: 'verify_findings', label: 'Verifikation', agent: 'SENTINEL' },
     ],
   },
   {
@@ -35,10 +34,9 @@ const TOOL_GROUPS = [
     description: 'Daten-Queries',
     tools: [
       { name: 'query_client_status', label: 'Client-Status', agent: 'ORION' },
-      { name: 'query_pain_points', label: 'Pain Points', agent: 'ORION' },
-      { name: 'query_processes', label: 'Prozesse', agent: 'ORION' },
-      { name: 'query_opportunities', label: 'Opportunities', agent: 'ORION' },
-      { name: 'query_use_cases', label: 'Use Cases', agent: 'ORION' },
+      { name: 'query_findings', label: 'Findings', agent: 'ORION' },
+      { name: 'query_research', label: 'Research', agent: 'ORION' },
+      { name: 'query_sources', label: 'Quellen', agent: 'ORION' },
       { name: 'get_dashboard_overview', label: 'Dashboard', agent: 'ORION' },
       { name: 'list_clients', label: 'Client-Liste', agent: 'ORION' },
       { name: 'control_panel', label: 'Panel-Steuerung', agent: 'ORION' },
@@ -158,7 +156,7 @@ export function AgentTeamOverview() {
             Mein Agent-Team
           </h1>
           <p className="text-muted-foreground mt-1">
-            Dein KI-Team analysiert Transkripte und generiert Use Cases. 6 spezialisierte Agents arbeiten für dich.
+            Dein KI-Team analysiert Transkripte und sichert die Qualität. 3 spezialisierte Agents arbeiten für dich.
           </p>
         </div>
 
@@ -168,7 +166,7 @@ export function AgentTeamOverview() {
         </div>
 
         {/* Specialist Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 mb-10">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-10">
           {specialists.map((agentId, index) => (
             <div
               key={agentId}
@@ -289,11 +287,6 @@ export function AgentTeamOverview() {
                     {entry.clientName && (
                       <span className="text-xs text-muted-foreground/70 shrink-0 hidden sm:block">
                         {entry.clientName}
-                      </span>
-                    )}
-                    {entry.beraterName && (
-                      <span className="text-xs text-muted-foreground/70 shrink-0 hidden sm:block">
-                        {entry.beraterName}
                       </span>
                     )}
                     <span className="text-xs text-muted-foreground/50 shrink-0">

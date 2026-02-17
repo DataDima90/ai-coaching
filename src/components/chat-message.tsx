@@ -31,48 +31,6 @@ const TOOL_META: Record<string, {
       'Ergebnisse werden validiert...',
     ],
   },
-  generate_use_cases: {
-    label: 'Use Case Generierung',
-    verb: 'Generiert AI Use Cases',
-    agent: 'generator',
-    steps: [
-      'Erkenntnisse werden ausgewertet...',
-      'Use Cases werden entwickelt...',
-      'Beschreibungen werden formuliert...',
-      'Ergebnisse werden strukturiert...',
-    ],
-  },
-  evaluate_use_cases: {
-    label: 'Use Case Bewertung',
-    verb: 'Bewertet Use Cases',
-    agent: 'evaluator',
-    steps: [
-      'Feasibility wird geprueft...',
-      'Business Impact wird bewertet...',
-      'Komplexitaet wird eingeschaetzt...',
-      'Scores werden berechnet...',
-    ],
-  },
-  rank_use_cases: {
-    label: 'Ranking',
-    verb: 'Erstellt Ranking',
-    agent: 'ranker',
-    steps: [
-      'Bewertungen werden verglichen...',
-      'Composite Scores werden berechnet...',
-      'Top 5 werden identifiziert...',
-    ],
-  },
-  synthesize_insights: {
-    label: 'Synthese',
-    verb: 'Erstellt strategische Synthese',
-    agent: 'synthesizer',
-    steps: [
-      'Themen werden identifiziert...',
-      'Verbindungen werden analysiert...',
-      'Synthese wird erstellt...',
-    ],
-  },
   // Query tools — fast, no agent/sub-steps needed
   query_client_status: { label: 'Status-Abfrage', verb: 'Ruft Client-Status ab' },
   query_pain_points: { label: 'Pain Points', verb: 'Ruft Pain Points ab' },

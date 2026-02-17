@@ -4,10 +4,8 @@ import { useRouter } from 'next/navigation';
 import {
   Network,
   ScanSearch,
-  Sparkles,
-  BarChart3,
-  ArrowUpDown,
   Globe,
+  ShieldCheck,
   ArrowRight,
   Star,
 } from 'lucide-react';
@@ -20,10 +18,8 @@ import { cn } from '@/lib/utils';
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   Network,
   ScanSearch,
-  Sparkles,
-  BarChart3,
-  ArrowUpDown,
   Globe,
+  ShieldCheck,
 };
 
 interface AgentCardProps {
@@ -116,9 +112,9 @@ export function AgentCard({ profile, stats }: AgentCardProps) {
           <div className="hidden sm:flex items-center gap-6 text-sm text-muted-foreground shrink-0">
             <div className="text-center">
               <p className="text-lg font-semibold text-foreground tabular-nums">
-                {stats?.totalPipelines ?? 0}
+                {stats?.totalActions ?? 0}
               </p>
-              <p className="text-xs">Einsaetze</p>
+              <p className="text-xs">Aktionen</p>
             </div>
             {stats?.avgDurationMs != null && (
               <div className="text-center">
@@ -194,7 +190,7 @@ export function AgentCard({ profile, stats }: AgentCardProps) {
 
         {/* Stats Footer */}
         <div className="pt-3 border-t border-border/50 text-xs text-muted-foreground flex items-center gap-2 flex-wrap">
-          <span className="tabular-nums font-medium">{stats?.totalPipelines ?? 0} Einsaetze</span>
+          <span className="tabular-nums font-medium">{stats?.totalActions ?? 0} Aktionen</span>
           {stats?.avgDurationMs != null && (
             <>
               <span className="text-border">·</span>

@@ -1,9 +1,6 @@
 'use client';
 
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { ExtractionResult } from '@/types/insights';
-import { UseCase, EvaluatedUseCase, RankedUseCase } from '@/types/pipeline';
-import { StrategicSynthesis } from '@/types/synthesis';
 import { ClientSource } from '@/types/sources';
 import { PanelTab } from '@/types/panel-control';
 import { ClientResearch } from '@/types/research';
@@ -62,33 +59,18 @@ const NAV_SECTIONS: NavItem[][] = [
   ],
 ];
 
-// ─── Color helpers (dual light/dark) ─────────────────────
-
-
 // ─── Main Component ───────────────────────────────────────
 
 export interface ResultsPanelProps {
   clientId: string;
   clientName: string;
   clientIndustry: string | null;
-  extraction: ExtractionResult | null;
-  useCases: UseCase[] | null;
-  evaluatedUseCases: EvaluatedUseCase[] | null;
-  rankedUseCases: RankedUseCase[] | null;
-  synthesis: StrategicSynthesis | null;
   sources: ClientSource[];
   onSourcesChange?: () => void;
   research: ClientResearch | null;
-  pipelineProgress: {
-    extraction: boolean;
-    generation: boolean;
-    evaluation: boolean;
-    ranking: boolean;
-    synthesis: boolean;
-  };
 }
 
-export function ResultsPanel({ clientId, clientName, clientIndustry, extraction, useCases, evaluatedUseCases, rankedUseCases, synthesis, sources, onSourcesChange, research, pipelineProgress }: ResultsPanelProps) {
+export function ResultsPanel({ clientId, clientName, clientIndustry, sources, onSourcesChange, research }: ResultsPanelProps) {
   const [activeSection, setActiveSection] = useState<Section>('übersicht');
   const { panelState, dispatchPanelEvent } = useAppShell();
 
@@ -103,16 +85,13 @@ export function ResultsPanel({ clientId, clientName, clientIndustry, extraction,
   useEffect(() => {
     if (panelState.highlightedItem) {
       const { id, type } = panelState.highlightedItem;
-      // Build element ID based on type
       let elementId = '';
-      if (type === 'usecase') elementId = `uc-${id}`;
-      else if (type === 'source') elementId = `source-${id}`;
+      if (type === 'source') elementId = `source-${id}`;
 
       const element = document.getElementById(elementId);
       if (element) {
         element.scrollIntoView({ behavior: 'smooth', block: 'center' });
         element.classList.add('ring-2', 'ring-primary', 'ring-offset-2');
-        // Remove highlight after animation
         setTimeout(() => {
           element.classList.remove('ring-2', 'ring-primary', 'ring-offset-2');
           dispatchPanelEvent({ type: 'clear_highlight' });
@@ -121,17 +100,11 @@ export function ResultsPanel({ clientId, clientName, clientIndustry, extraction,
     }
   }, [panelState.highlightedItem, dispatchPanelEvent]);
 
-  const allRankedUseCases = rankedUseCases ?? [];
-  const topFive = allRankedUseCases.filter((r) => r.isTopFive);
-
-  // Total use case count (from whatever stage is available)
-  const useCaseCount = allRankedUseCases.length || evaluatedUseCases?.length || useCases?.length || 0;
-
   function isTabDisabled(id: Section): boolean {
     switch (id) {
       case 'profil': return !research || research.status !== 'completed';
-      case 'ausgangslage': return false; // Always accessible — findings, extraction, or dimensions may exist
-      case 'handlungsfelder': return useCaseCount === 0;
+      case 'ausgangslage': return false; // Always accessible — findings may exist
+      case 'handlungsfelder': return true; // Future: will show recommendations
       case 'roadmap': return true;
       case 'artefakte': return true;
       case 'daten': return false;
@@ -141,8 +114,6 @@ export function ResultsPanel({ clientId, clientName, clientIndustry, extraction,
 
   function getCount(id: Section): number | null {
     switch (id) {
-      case 'ausgangslage': return null;
-      case 'handlungsfelder': return useCaseCount || null;
       case 'daten': return sources.length || null;
       default: return null;
     }
@@ -150,18 +121,8 @@ export function ResultsPanel({ clientId, clientName, clientIndustry, extraction,
 
   function handleTabClick(id: Section) {
     setActiveSection(id);
-    // Also update panel context so chat can stay in sync
     dispatchPanelEvent({ type: 'navigate_tab', tab: id as PanelTab });
   }
-
-  // Compute pipeline completion count for sidebar meta
-  const completedStages = [
-    pipelineProgress.extraction,
-    pipelineProgress.synthesis,
-    pipelineProgress.generation,
-    pipelineProgress.evaluation,
-    pipelineProgress.ranking,
-  ].filter(Boolean).length;
 
   return (
     <div className="flex h-full min-h-0">
@@ -187,12 +148,6 @@ export function ResultsPanel({ clientId, clientName, clientIndustry, extraction,
               <span className="flex items-center gap-1">
                 <Database size={10} className="shrink-0" />
                 {sources.length} {sources.length === 1 ? 'Quelle' : 'Quellen'}
-              </span>
-            )}
-            {completedStages > 0 && (
-              <span className="flex items-center gap-1">
-                <Sparkles size={10} className="shrink-0" />
-                {completedStages}/5
               </span>
             )}
           </div>
@@ -279,13 +234,8 @@ export function ResultsPanel({ clientId, clientName, clientIndustry, extraction,
             <TabLayout title="Übersicht" subtitle="Wie läuft dieses Projekt?" icon={LayoutDashboard}>
               <ÜbersichtSection
                 clientId={clientId}
-                extraction={extraction}
-                synthesis={synthesis}
-                allUseCases={allRankedUseCases}
-                topFive={topFive}
                 sources={sources}
                 research={research}
-                pipelineProgress={pipelineProgress}
                 onNavigate={handleTabClick}
               />
             </TabLayout>
@@ -301,13 +251,9 @@ export function ResultsPanel({ clientId, clientName, clientIndustry, extraction,
             </TabLayout>
           )}
           {activeSection === 'handlungsfelder' && (
-            <TabLayout title="Handlungsfelder" subtitle="Wo handeln und was tun?" icon={Lightbulb} count={useCaseCount}>
-              <HandlungsfelderSection
-                useCases={useCases}
-                evaluatedUseCases={evaluatedUseCases}
-                allRankedUseCases={allRankedUseCases}
-                topFive={topFive}
-                pipelineProgress={pipelineProgress}
+            <TabLayout title="Handlungsfelder" subtitle="Wo handeln und was tun?" icon={Lightbulb}>
+              <PlaceholderSection
+                message="Handlungsfelder werden in Workshop 1 erarbeitet. Hier erscheinen konkrete Massnahmen und Empfehlungen basierend auf der Ausgangslage."
               />
             </TabLayout>
           )}
@@ -337,99 +283,41 @@ export function ResultsPanel({ clientId, clientName, clientIndustry, extraction,
 
 // ─── Tab 1: Übersicht (Executive Dashboard) ─────────────
 
-type HealthStatus = 'on_track' | 'needs_attention' | 'stalled';
-
 function ÜbersichtSection({
   clientId,
-  extraction,
-  synthesis,
-  allUseCases,
-  topFive,
   sources,
   research,
-  pipelineProgress,
   onNavigate,
 }: {
   clientId: string;
-  extraction: ExtractionResult | null;
-  synthesis: StrategicSynthesis | null;
-  allUseCases: RankedUseCase[];
-  topFive: RankedUseCase[];
   sources: ClientSource[];
   research: ClientResearch | null;
-  pipelineProgress: ResultsPanelProps['pipelineProgress'];
   onNavigate: (id: Section) => void;
 }) {
-  const hasAnyResults = extraction || allUseCases.length > 0 || (research && research.status === 'completed');
-  const topThree = topFive.slice(0, 3);
+  const hasCompletedResearch = research?.status === 'completed';
+  const hasAnyResults = hasCompletedResearch || sources.length > 0;
 
   // ── Derived: Milestone ──
-  const hasCompletedResearch = research?.status === 'completed';
-  const milestone = allUseCases.length > 0
-    ? 'WS1 Use Cases'
-    : extraction
-      ? 'Analyse'
-      : sources.length > 0
-        ? 'Onboarding'
-        : hasCompletedResearch
-          ? 'Research'
-          : 'Neu';
+  const milestone = hasCompletedResearch
+    ? 'Research'
+    : sources.length > 0
+      ? 'Onboarding'
+      : 'Neu';
 
-  const milestoneColor = allUseCases.length > 0
-    ? 'bg-green-500/10 text-green-600 dark:text-green-400 border-green-500/20'
-    : extraction
+  const milestoneColor = hasCompletedResearch
+    ? 'bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border-cyan-500/20'
+    : sources.length > 0
       ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20'
-      : hasCompletedResearch
-        ? 'bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border-cyan-500/20'
-        : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20';
-
-  // ── Derived: Health ──
-  const health: HealthStatus = useMemo(() => {
-    const hasSources = sources.length > 0;
-    const hasExtraction = pipelineProgress.extraction;
-    const completedCount = Object.values(pipelineProgress).filter(Boolean).length;
-
-    if (hasSources && !hasExtraction) return 'stalled';
-    if (hasExtraction && !pipelineProgress.ranking) return 'needs_attention';
-    if (hasSources && sources.length < 2 && hasExtraction) return 'needs_attention';
-    if (completedCount === 5 || (!hasSources && !hasExtraction)) return 'on_track';
-    return 'on_track';
-  }, [sources, pipelineProgress]);
-
-  const healthConfig = {
-    on_track: { dot: 'bg-green-500', label: 'Auf Kurs' },
-    needs_attention: { dot: 'bg-amber-500', label: 'Aufmerksamkeit nötig' },
-    stalled: { dot: 'bg-red-500', label: 'Blockiert' },
-  }[health];
+      : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20';
 
   // ── Derived: Next Action ──
   const nextAction = useMemo(() => {
     if (sources.length === 0) return null;
-    if (!pipelineProgress.extraction) return { label: 'Analyse starten', tab: 'daten' as Section };
-    if (!pipelineProgress.generation) return { label: 'Use Cases generieren', tab: 'ausgangslage' as Section };
-    if (!pipelineProgress.ranking) return { label: 'Ranking erstellen', tab: 'handlungsfelder' as Section };
-    if (sources.length < 2) return { label: 'Weitere Quellen hinzufügen', tab: 'daten' as Section };
-    return null;
-  }, [sources, pipelineProgress]);
-
-  // ── Derived: Kernaussagen ──
-  const kernaussagen = useMemo(() => {
-    if (synthesis?.keyFindings && synthesis.keyFindings.length > 0) {
-      return synthesis.keyFindings.slice(0, 5);
-    }
-    if (synthesis?.themes && synthesis.themes.length > 0) {
-      return synthesis.themes.slice(0, 5).map(t => t.soWhat);
-    }
-    return [];
-  }, [synthesis]);
+    return { label: 'Ausgangslage ansehen', tab: 'ausgangslage' as Section };
+  }, [sources]);
 
   // ── Derived: Source Quality ──
   const sourceQuality = useMemo(() => {
-    const analyzedCount = sources.filter(s => {
-      const er = s.metadata?.extraction_results as Record<string, unknown> | undefined;
-      return er != null;
-    }).length;
-
     const typeMap: Record<string, number> = {};
     for (const s of sources) {
       typeMap[s.type] = (typeMap[s.type] || 0) + 1;
@@ -442,59 +330,12 @@ function ÜbersichtSection({
     const daysSinceNewest = newestDate ? (Date.now() - newestDate) / (1000 * 60 * 60 * 24) : Infinity;
     const freshness: 'fresh' | 'aging' | 'stale' = daysSinceNewest < 7 ? 'fresh' : daysSinceNewest < 30 ? 'aging' : 'stale';
 
-    const pipelineStagesDone = Object.values(pipelineProgress).filter(Boolean).length;
-    const sourceRatio = sources.length > 0 ? analyzedCount / sources.length : 0;
-    const confidence: 'high' | 'medium' | 'low' = pipelineStagesDone >= 4 && sourceRatio >= 0.8 ? 'high'
-      : pipelineStagesDone >= 2 ? 'medium'
-      : 'low';
-
-    return { totalSources: sources.length, analyzedSources: analyzedCount, byType, freshness, confidence };
-  }, [sources, pipelineProgress]);
+    return { totalSources: sources.length, byType, freshness };
+  }, [sources]);
 
   // ── Derived: Gaps ──
   const gaps = useMemo(() => {
     const items: { id: string; icon: typeof AlertTriangle; severity: 'warning' | 'info'; text: string; action?: { label: string; tab: Section } }[] = [];
-
-    if (sources.length > 0 && !pipelineProgress.extraction) {
-      items.push({
-        id: 'no-extraction',
-        icon: AlertTriangle,
-        severity: 'warning',
-        text: `${sources.length} Quelle${sources.length > 1 ? 'n' : ''} vorhanden, aber noch nicht analysiert.`,
-        action: { label: 'Zur Analyse', tab: 'daten' },
-      });
-    }
-
-    const analyzedCount = sources.filter(s => (s.metadata?.extraction_results as Record<string, unknown> | undefined) != null).length;
-    if (analyzedCount > 0 && analyzedCount < sources.length) {
-      items.push({
-        id: 'partial-analysis',
-        icon: Info,
-        severity: 'info',
-        text: `${sources.length - analyzedCount} von ${sources.length} Quellen noch nicht analysiert.`,
-        action: { label: 'Daten ansehen', tab: 'daten' },
-      });
-    }
-
-    if (extraction && extraction.painPoints.length > 0 && allUseCases.length === 0) {
-      items.push({
-        id: 'no-usecases',
-        icon: AlertTriangle,
-        severity: 'warning',
-        text: `${extraction.painPoints.length} Pain Points extrahiert, aber noch keine Use Cases generiert.`,
-        action: { label: 'Use Cases generieren', tab: 'ausgangslage' },
-      });
-    }
-
-    if (allUseCases.length > 0 && !pipelineProgress.ranking) {
-      items.push({
-        id: 'no-ranking',
-        icon: Info,
-        severity: 'info',
-        text: `${allUseCases.length} Use Cases vorhanden, aber noch kein Ranking erstellt.`,
-        action: { label: 'Ranking starten', tab: 'handlungsfelder' },
-      });
-    }
 
     if (sources.length >= 2) {
       const types = new Set(sources.map(s => s.type));
@@ -509,24 +350,24 @@ function ÜbersichtSection({
       }
     }
 
-    if (sources.length === 1 && pipelineProgress.extraction) {
+    if (sources.length === 1) {
       items.push({
         id: 'single-source',
         icon: Info,
         severity: 'info',
-        text: 'Nur eine Quelle analysiert. Weitere Quellen verbessern die Analyse.',
+        text: 'Nur eine Quelle vorhanden. Weitere Quellen verbessern die Analyse.',
         action: { label: 'Weitere Quelle', tab: 'daten' },
       });
     }
 
     return items;
-  }, [sources, extraction, allUseCases, pipelineProgress]);
+  }, [sources]);
 
   // ── Lage-Bericht text ──
-  const briefText = synthesis?.executiveBrief ?? extraction?.summary ?? (research?.status === 'completed' ? research.overall_summary : null);
+  const briefText = research?.status === 'completed' ? research.overall_summary : null;
 
   // ── Empty state ──
-  if (!hasAnyResults && sources.length === 0) {
+  if (!hasAnyResults) {
     return (
       <EmptyState
         icon={Sparkles}
@@ -554,11 +395,6 @@ function ÜbersichtSection({
         <div className="flex items-center gap-3 flex-wrap">
           <Badge className={`${milestoneColor} font-semibold text-xs`}>{milestone}</Badge>
 
-          <div className="flex items-center gap-1.5">
-            <span className={`w-2 h-2 rounded-full ${healthConfig.dot}`} />
-            <span className="text-xs text-muted-foreground/60">{healthConfig.label}</span>
-          </div>
-
           {nextAction && (
             <Button
               variant="ghost"
@@ -583,110 +419,46 @@ function ÜbersichtSection({
         </div>
       </section>
 
-      {/* ═══ Zone 2: "Was sind die Ergebnisse?" ═══ */}
+      {/* ═══ Zone 1.8: Betroffene Abteilungen ═══ */}
+      <DepartmentStatsSection clientId={clientId} onNavigate={onNavigate} />
+
+      {/* ═══ Zone 2: Datengrundlage ═══ */}
       <section className="space-y-5 opacity-0 animate-fade-up stagger-3">
-        {/* Kernaussagen */}
-        {kernaussagen.length > 0 ? (
-          <div>
-            <SubsectionTitle label="Kernaussagen" />
-            <div className="space-y-2">
-              {kernaussagen.map((finding, i) => (
-                <div key={i} className="flex items-start gap-2.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-primary/60 mt-1.5 shrink-0" />
-                  <span className="text-sm text-foreground/70 leading-relaxed">{finding}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        ) : extraction ? (
-          <div>
-            <SubsectionTitle label="Kernaussagen" />
-            <p className="text-xs text-muted-foreground/40">Kernaussagen werden nach der Synthese erstellt.</p>
-          </div>
-        ) : null}
+        <div className="rounded-xl border border-border/40 p-4">
+          <h4 className="text-[11px] font-semibold text-muted-foreground/60 uppercase tracking-wide mb-3">Datengrundlage</h4>
 
-        {/* Two-column: Top Use Cases + Datengrundlage */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {/* Top Use Cases compact */}
-          <div className="rounded-xl border border-border/40 p-4">
-            <h4 className="text-[11px] font-semibold text-muted-foreground/60 uppercase tracking-wide mb-3">Top Use Cases</h4>
-            {topThree.length > 0 ? (
-              <div className="space-y-2">
-                {topThree.map((r) => (
-                  <button
-                    key={r.useCase.id}
-                    onClick={() => onNavigate('handlungsfelder')}
-                    className="w-full flex items-center gap-3 text-left hover:bg-muted/20 rounded-lg px-2 py-1.5 -mx-2 transition-colors group"
-                  >
-                    <span className="w-6 h-6 rounded-md bg-primary/10 flex items-center justify-center text-primary text-xs font-bold shrink-0">
-                      {r.rank}
+          {sourceQuality.totalSources > 0 ? (
+            <>
+              {/* Source type chips */}
+              <div className="flex flex-wrap gap-1.5 mb-3">
+                {sourceQuality.byType.map(({ type, count }) => {
+                  const config = SOURCE_TYPE_CONFIG[type] ?? SOURCE_TYPE_CONFIG.other;
+                  const TypeIcon = config.icon;
+                  return (
+                    <span key={type} className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium border ${config.color}`}>
+                      <TypeIcon size={10} />
+                      {count}
                     </span>
-                    <span className="text-sm text-foreground/80 flex-1 truncate group-hover:text-primary transition-colors">
-                      {r.useCase.title}
-                    </span>
-                    <span className="text-xs text-muted-foreground tabular-nums font-medium shrink-0">
-                      {r.compositeScore.toFixed(1)}
-                    </span>
-                  </button>
-                ))}
+                  );
+                })}
               </div>
-            ) : (
-              <p className="text-xs text-muted-foreground/40">Top Use Cases erscheinen nach dem Ranking.</p>
-            )}
-          </div>
 
-          {/* Datengrundlage */}
-          <div className="rounded-xl border border-border/40 p-4">
-            <h4 className="text-[11px] font-semibold text-muted-foreground/60 uppercase tracking-wide mb-3">Datengrundlage</h4>
-
-            {sourceQuality.totalSources > 0 ? (
-              <>
-                {/* Source type chips */}
-                <div className="flex flex-wrap gap-1.5 mb-3">
-                  {sourceQuality.byType.map(({ type, count }) => {
-                    const config = SOURCE_TYPE_CONFIG[type] ?? SOURCE_TYPE_CONFIG.other;
-                    const TypeIcon = config.icon;
-                    return (
-                      <span key={type} className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium border ${config.color}`}>
-                        <TypeIcon size={10} />
-                        {count}
-                      </span>
-                    );
-                  })}
-                </div>
-
-                {/* Stats row */}
-                <div className="flex items-center gap-4 text-xs text-muted-foreground">
-                  <span>{sourceQuality.analyzedSources}/{sourceQuality.totalSources} analysiert</span>
-                  <span className="flex items-center gap-1">
-                    <span className={`w-1.5 h-1.5 rounded-full ${
-                      sourceQuality.freshness === 'fresh' ? 'bg-green-500' :
-                      sourceQuality.freshness === 'aging' ? 'bg-amber-500' : 'bg-red-500'
-                    }`} />
-                    {sourceQuality.freshness === 'fresh' ? 'Aktuell' :
-                     sourceQuality.freshness === 'aging' ? 'Wird aelter' : 'Veraltet'}
-                  </span>
-                </div>
-
-                {/* Confidence bar */}
-                <div className="mt-2.5 flex items-center gap-2">
-                  <span className="text-[10px] text-muted-foreground/50">Konfidenz</span>
-                  <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden">
-                    <div className={`h-full rounded-full transition-all duration-500 ${
-                      sourceQuality.confidence === 'high' ? 'bg-green-500 w-full' :
-                      sourceQuality.confidence === 'medium' ? 'bg-amber-500 w-2/3' : 'bg-red-500 w-1/3'
-                    }`} />
-                  </div>
-                  <span className="text-[10px] text-muted-foreground/50">
-                    {sourceQuality.confidence === 'high' ? 'Hoch' :
-                     sourceQuality.confidence === 'medium' ? 'Mittel' : 'Niedrig'}
-                  </span>
-                </div>
-              </>
-            ) : (
-              <p className="text-xs text-muted-foreground/40">Noch keine Quellen vorhanden.</p>
-            )}
-          </div>
+              {/* Freshness */}
+              <div className="flex items-center gap-4 text-xs text-muted-foreground">
+                <span>{sourceQuality.totalSources} Quelle{sourceQuality.totalSources !== 1 ? 'n' : ''}</span>
+                <span className="flex items-center gap-1">
+                  <span className={`w-1.5 h-1.5 rounded-full ${
+                    sourceQuality.freshness === 'fresh' ? 'bg-green-500' :
+                    sourceQuality.freshness === 'aging' ? 'bg-amber-500' : 'bg-red-500'
+                  }`} />
+                  {sourceQuality.freshness === 'fresh' ? 'Aktuell' :
+                   sourceQuality.freshness === 'aging' ? 'Wird aelter' : 'Veraltet'}
+                </span>
+              </div>
+            </>
+          ) : (
+            <p className="text-xs text-muted-foreground/40">Noch keine Quellen vorhanden.</p>
+          )}
         </div>
       </section>
 
@@ -730,6 +502,83 @@ function ÜbersichtSection({
         <BeraterNotiz clientId={clientId} />
       </section>
     </div>
+  );
+}
+
+// ─── Department Stats (for Übersicht) ─────────────────────
+
+function DepartmentStatsSection({
+  clientId,
+  onNavigate,
+}: {
+  clientId: string;
+  onNavigate: (id: Section) => void;
+}) {
+  const [stats, setStats] = useState<{ name: string; count: number }[]>([]);
+  const [total, setTotal] = useState(0);
+  const { panelState } = useAppShell();
+
+  useEffect(() => {
+    fetch(`/api/clients/${clientId}/ausgangslage`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const findings: { affected_departments?: string[] }[] = data?.findings ?? [];
+        const counts: Record<string, number> = {};
+        let t = 0;
+        for (const f of findings) {
+          t++;
+          for (const dept of f.affected_departments ?? []) {
+            counts[dept] = (counts[dept] ?? 0) + 1;
+          }
+        }
+        setTotal(t);
+        setStats(
+          Object.entries(counts)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 8)
+            .map(([name, count]) => ({ name, count }))
+        );
+      })
+      .catch(() => {});
+  }, [clientId, panelState.dataVersion]);
+
+  if (stats.length === 0) return null;
+
+  const maxCount = stats[0]?.count ?? 1;
+
+  return (
+    <section className="opacity-0 animate-fade-up stagger-2">
+      <div className="rounded-xl border border-border/40 p-4">
+        <div className="flex items-center justify-between mb-3">
+          <h4 className="text-[11px] font-semibold text-muted-foreground/60 uppercase tracking-wide">
+            Betroffene Abteilungen
+          </h4>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => onNavigate('ausgangslage')}
+            className="text-[10px] h-6 text-muted-foreground hover:text-foreground"
+          >
+            Alle {total} Erkenntnisse
+            <ArrowRight size={10} className="ml-1" />
+          </Button>
+        </div>
+        <div className="space-y-2">
+          {stats.map(({ name, count }) => (
+            <div key={name} className="flex items-center gap-3">
+              <span className="text-xs text-foreground/80 w-24 truncate shrink-0">{name}</span>
+              <div className="flex-1 h-2 rounded-full bg-muted/30 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-primary/40 transition-all duration-500"
+                  style={{ width: `${(count / maxCount) * 100}%` }}
+                />
+              </div>
+              <span className="text-[10px] text-muted-foreground w-6 text-right shrink-0">{count}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -801,300 +650,6 @@ function AusgangslageSection({ clientId }: { clientId: string }) {
   return <AusgangslageFindingsView clientId={clientId} />;
 }
 
-
-
-// ─── Tab 4: Handlungsfelder ──────────────────────────────
-
-function HandlungsfelderSection({
-  useCases,
-  evaluatedUseCases,
-  allRankedUseCases,
-  topFive,
-  pipelineProgress,
-}: {
-  useCases: UseCase[] | null;
-  evaluatedUseCases: EvaluatedUseCase[] | null;
-  allRankedUseCases: RankedUseCase[];
-  topFive: RankedUseCase[];
-  pipelineProgress: ResultsPanelProps['pipelineProgress'];
-}) {
-  // Determine which stage to display (highest available wins)
-  const hasRankings = allRankedUseCases.length > 0;
-  const hasEvaluations = (evaluatedUseCases?.length ?? 0) > 0;
-  const hasUseCases = (useCases?.length ?? 0) > 0;
-
-  if (!hasRankings && !hasEvaluations && !hasUseCases) {
-    return (
-      <EmptyState
-        icon={Lightbulb}
-        text={
-          pipelineProgress.extraction
-            ? 'Extraktion abgeschlossen. Use Cases erscheinen nach der Generierung.'
-            : 'Noch keine Use Cases generiert. Teile ein Interview-Transkript im Chat.'
-        }
-      />
-    );
-  }
-
-  // Stage 3: Full rankings available
-  if (hasRankings) {
-    const remaining = allRankedUseCases.filter((r) => !r.isTopFive);
-    return (
-      <div className="space-y-8">
-        {topFive.length > 0 && (
-          <div>
-            <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-4">
-              Top {topFive.length} Empfehlungen
-            </h3>
-            <div className="space-y-4">
-              {topFive.map((r) => (
-                <TopUseCaseCard key={r.useCase.id} ranked={r} />
-              ))}
-            </div>
-          </div>
-        )}
-        {remaining.length > 0 && (
-          <div>
-            <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-4">
-              Weitere Use Cases ({remaining.length})
-            </h3>
-            <div className="space-y-2">
-              {remaining.map((r) => (
-                <CompactUseCaseCard key={r.useCase.id} ranked={r} />
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  // Stage 2: Evaluations but no rankings yet
-  if (hasEvaluations) {
-    return (
-      <div className="space-y-6">
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <div className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
-          <span>{evaluatedUseCases!.length} Use Cases bewertet — Ranking ausstehend</span>
-        </div>
-        <div className="space-y-4">
-          {evaluatedUseCases!.map((euc) => (
-            <EvaluatedUseCaseCard key={euc.useCase.id} evaluated={euc} />
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  // Stage 1: Only generated use cases, no evaluations yet
-  return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <div className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
-        <span>{useCases!.length} Use Cases generiert — Bewertung ausstehend</span>
-      </div>
-      <div className="space-y-4">
-        {useCases!.map((uc) => (
-          <BasicUseCaseCard key={uc.id} useCase={uc} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-// Stage 1: Basic use case card (generation only, no scores)
-function BasicUseCaseCard({ useCase }: { useCase: UseCase }) {
-  return (
-    <Card id={`uc-${useCase.id}`} className="glass-card border-border/50 overflow-hidden">
-      <CardHeader className="pb-3">
-        <CardTitle className="text-base font-semibold">{useCase.title}</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="bg-red-500/5 border border-red-500/20 rounded-lg p-4">
-          <h4 className="font-semibold text-xs text-red-600 dark:text-red-400 uppercase tracking-wider mb-1.5">Problem</h4>
-          <p className="text-sm text-red-700 dark:text-red-300/90 leading-relaxed">{useCase.problemStatement}</p>
-        </div>
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <h4 className="font-semibold text-xs text-muted-foreground uppercase tracking-wider mb-1.5">Loesung</h4>
-            <p className="text-sm text-foreground/80 leading-relaxed">{useCase.aiApproach}</p>
-          </div>
-          <div>
-            <h4 className="font-semibold text-xs text-muted-foreground uppercase tracking-wider mb-1.5">Nutzen</h4>
-            <p className="text-sm text-green-600 dark:text-green-400 leading-relaxed">{useCase.expectedBenefit}</p>
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-1.5 pt-3 border-t border-border/30">
-          {useCase.sourcePainPoints.map((ref, i) => (
-            <Badge key={`pp-${i}`} variant="secondary" className="text-xs bg-red-500/10 text-red-600 dark:text-red-400">{ref}</Badge>
-          ))}
-          {useCase.sourceProcesses.map((ref, i) => (
-            <Badge key={`pr-${i}`} variant="secondary" className="text-xs bg-blue-500/10 text-blue-600 dark:text-blue-400">{ref}</Badge>
-          ))}
-          {useCase.sourceOpportunities.map((ref, i) => (
-            <Badge key={`op-${i}`} variant="secondary" className="text-xs bg-green-500/10 text-green-600 dark:text-green-400">{ref}</Badge>
-          ))}
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
-// Stage 2: Evaluated use case card (with scores, no rank)
-function EvaluatedUseCaseCard({ evaluated }: { evaluated: EvaluatedUseCase }) {
-  const { useCase, evaluation } = evaluated;
-  return (
-    <Card id={`uc-${useCase.id}`} className="glass-card border-border/50 overflow-hidden">
-      <CardHeader className="pb-3">
-        <div className="flex items-start justify-between gap-3">
-          <CardTitle className="text-base font-semibold">{useCase.title}</CardTitle>
-          <Badge variant="secondary" className="text-xs shrink-0">{complexityLabel(evaluation.technicalComplexity.score)}</Badge>
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="bg-red-500/5 border border-red-500/20 rounded-lg p-4">
-          <h4 className="font-semibold text-xs text-red-600 dark:text-red-400 uppercase tracking-wider mb-1.5">Problem</h4>
-          <p className="text-sm text-red-700 dark:text-red-300/90 leading-relaxed">{useCase.problemStatement}</p>
-        </div>
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <h4 className="font-semibold text-xs text-muted-foreground uppercase tracking-wider mb-1.5">Loesung</h4>
-            <p className="text-sm text-foreground/80 leading-relaxed">{useCase.aiApproach}</p>
-          </div>
-          <div>
-            <h4 className="font-semibold text-xs text-muted-foreground uppercase tracking-wider mb-1.5">Nutzen</h4>
-            <p className="text-sm text-green-600 dark:text-green-400 leading-relaxed">{useCase.expectedBenefit}</p>
-          </div>
-        </div>
-        <div className="grid grid-cols-2 gap-4">
-          <ScoreBar label="Feasibility" score={evaluation.feasibility.score} color="bg-blue-500" />
-          <ScoreBar label="Impact" score={evaluation.businessImpact.score} color="bg-green-500" />
-        </div>
-        <div className="flex flex-wrap gap-1.5 pt-3 border-t border-border/30">
-          {useCase.sourcePainPoints.map((ref, i) => (
-            <Badge key={`pp-${i}`} variant="secondary" className="text-xs bg-red-500/10 text-red-600 dark:text-red-400">{ref}</Badge>
-          ))}
-          {useCase.sourceProcesses.map((ref, i) => (
-            <Badge key={`pr-${i}`} variant="secondary" className="text-xs bg-blue-500/10 text-blue-600 dark:text-blue-400">{ref}</Badge>
-          ))}
-          {useCase.sourceOpportunities.map((ref, i) => (
-            <Badge key={`op-${i}`} variant="secondary" className="text-xs bg-green-500/10 text-green-600 dark:text-green-400">{ref}</Badge>
-          ))}
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
-function TopUseCaseCard({ ranked }: { ranked: RankedUseCase }) {
-  const { useCase, evaluation, rank, compositeScore } = ranked;
-  return (
-    <Card id={`uc-${useCase.id}`} className="glass-card border-primary/30 overflow-hidden">
-      <div className="h-1 bg-gradient-to-r from-primary to-primary/50" />
-      <CardHeader className="pb-3">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <span className="flex items-center justify-center w-10 h-10 rounded-xl bg-gradient-to-br from-primary/20 to-primary/5 text-primary text-sm font-bold">
-              #{rank}
-            </span>
-            <CardTitle className="text-lg font-semibold">{useCase.title}</CardTitle>
-          </div>
-          <Badge variant="outline" className="shrink-0 text-primary border-primary/30 font-semibold tabular-nums">
-            {compositeScore.toFixed(1)}
-          </Badge>
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {/* Problem */}
-        <div className="bg-red-500/5 border border-red-500/20 rounded-lg p-4">
-          <h4 className="font-semibold text-xs text-red-600 dark:text-red-400 uppercase tracking-wider mb-1.5">Problem</h4>
-          <p className="text-sm text-red-700 dark:text-red-300/90 leading-relaxed">{useCase.problemStatement}</p>
-        </div>
-
-        {/* Solution + Benefit */}
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <h4 className="font-semibold text-xs text-muted-foreground uppercase tracking-wider mb-1.5">Loesung</h4>
-            <p className="text-sm text-foreground/80 leading-relaxed">{useCase.aiApproach}</p>
-          </div>
-          <div>
-            <h4 className="font-semibold text-xs text-muted-foreground uppercase tracking-wider mb-1.5">Nutzen</h4>
-            <p className="text-sm text-green-600 dark:text-green-400 leading-relaxed">{useCase.expectedBenefit}</p>
-          </div>
-        </div>
-
-        {/* Evaluation Bars */}
-        <div className="grid grid-cols-2 gap-4">
-          <ScoreBar label="Feasibility" score={evaluation.feasibility.score} color="bg-blue-500" />
-          <ScoreBar label="Impact" score={evaluation.businessImpact.score} color="bg-green-500" />
-        </div>
-
-        {/* Complexity */}
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-muted-foreground">Complexity:</span>
-          <Badge variant="secondary" className="text-xs">{complexityLabel(evaluation.technicalComplexity.score)}</Badge>
-        </div>
-
-        {/* Source Badges */}
-        <div className="flex flex-wrap gap-1.5 pt-3 border-t border-border/30">
-          {useCase.sourcePainPoints.map((ref, i) => (
-            <Badge key={`pp-${i}`} variant="secondary" className="text-xs bg-red-500/10 text-red-600 dark:text-red-400">
-              {ref}
-            </Badge>
-          ))}
-          {useCase.sourceProcesses.map((ref, i) => (
-            <Badge key={`pr-${i}`} variant="secondary" className="text-xs bg-blue-500/10 text-blue-600 dark:text-blue-400">
-              {ref}
-            </Badge>
-          ))}
-          {useCase.sourceOpportunities.map((ref, i) => (
-            <Badge key={`op-${i}`} variant="secondary" className="text-xs bg-green-500/10 text-green-600 dark:text-green-400">
-              {ref}
-            </Badge>
-          ))}
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
-function CompactUseCaseCard({ ranked }: { ranked: RankedUseCase }) {
-  const { useCase, rank, compositeScore } = ranked;
-  return (
-    <div id={`uc-${useCase.id}`} className="flex items-center gap-4 glass-card border border-border/50 rounded-xl px-4 py-3 hover:bg-muted/20 transition-colors">
-      <span className="flex items-center justify-center w-7 h-7 rounded-full bg-muted text-muted-foreground text-xs font-bold shrink-0">
-        #{rank}
-      </span>
-      <div className="flex-1 min-w-0">
-        <div className="text-sm font-medium truncate">{useCase.title}</div>
-        <div className="text-xs text-muted-foreground truncate mt-0.5">{useCase.aiApproach}</div>
-      </div>
-      <span className="text-xs text-muted-foreground tabular-nums font-medium shrink-0">{compositeScore.toFixed(1)}</span>
-    </div>
-  );
-}
-
-function ScoreBar({ label, score, color }: { label: string; score: number; color: string }) {
-  const pct = (score / 10) * 100;
-  return (
-    <div>
-      <div className="flex items-center justify-between mb-1.5">
-        <span className="text-xs text-muted-foreground">{label}</span>
-        <span className="text-xs font-semibold tabular-nums">{score}</span>
-      </div>
-      <div className="h-2 bg-muted rounded-full overflow-hidden">
-        <div className={`h-full ${color} rounded-full transition-all duration-500`} style={{ width: `${pct}%` }} />
-      </div>
-    </div>
-  );
-}
-
-function complexityLabel(score: number): string {
-  if (score <= 3) return 'Low';
-  if (score <= 6) return 'Medium';
-  return 'High';
-}
-
 // ─── Tab 6: Daten ─────────────────────────────────────────
 
 const SOURCE_TYPE_CONFIG: Record<string, {
@@ -1164,21 +719,6 @@ function DatenSection({ sources, clientId, clientName, onSourcesChange }: { sour
     grouped[source.type].push(source);
   }
 
-  // Aggregate extraction stats across all sources
-  const totalExtractionResults = sources.reduce(
-    (acc, s) => {
-      const er = s.metadata?.extraction_results as { pain_points?: number; processes?: number; opportunities?: number } | undefined;
-      if (er) {
-        acc.pain_points += er.pain_points ?? 0;
-        acc.processes += er.processes ?? 0;
-        acc.opportunities += er.opportunities ?? 0;
-        acc.analyzedCount += 1;
-      }
-      return acc;
-    },
-    { pain_points: 0, processes: 0, opportunities: 0, analyzedCount: 0 }
-  );
-
   return (
     <div className="space-y-6">
       {/* Summary stats */}
@@ -1203,17 +743,6 @@ function DatenSection({ sources, clientId, clientName, onSourcesChange }: { sour
                 </div>
               );
             })}
-          </div>
-        )}
-        {totalExtractionResults.analyzedCount > 0 && (
-          <div className="flex items-center gap-1.5 text-xs text-primary/70 mt-2">
-            <Sparkles size={12} className="shrink-0" />
-            <span>
-              Gesamt: {totalExtractionResults.pain_points} Pain Points, {totalExtractionResults.processes} Prozesse, {totalExtractionResults.opportunities} Chancen
-              {totalExtractionResults.analyzedCount < sources.length && (
-                <span className="text-muted-foreground"> ({totalExtractionResults.analyzedCount} von {sources.length} analysiert)</span>
-              )}
-            </span>
           </div>
         )}
       </div>
@@ -1396,15 +925,8 @@ function SourceCard({ source, clientId, onDeleted }: { source: ClientSource; cli
 /** Renders type-specific metadata for a source card */
 function SourceMetadata({ source }: { source: ClientSource }) {
   const meta = source.metadata;
-  const extractionResults = meta?.extraction_results as {
-    pain_points?: number;
-    processes?: number;
-    opportunities?: number;
-    summary?: string;
-  } | undefined;
 
   if (source.type === 'transcript') {
-    // Interview-specific: speakers, duration, language, extraction results
     const speakers = meta?.speakers as string[] | undefined;
     const duration = meta?.estimated_duration_minutes as number | undefined;
     const explicitDuration = meta?.explicit_duration as string | undefined;
@@ -1430,18 +952,11 @@ function SourceMetadata({ source }: { source: ClientSource }) {
             <span>{speakers.join(', ')}</span>
           </div>
         )}
-        {extractionResults && (
-          <div className="flex items-center gap-1.5 text-xs text-primary/70">
-            <Sparkles size={12} className="shrink-0" />
-            <span>{extractionResults.pain_points ?? 0} Pain Points, {extractionResults.processes ?? 0} Prozesse, {extractionResults.opportunities ?? 0} Chancen</span>
-          </div>
-        )}
       </div>
     );
   }
 
   if (source.type === 'questionnaire') {
-    // Questionnaire-specific: respondent, completion date
     const respondent = meta?.respondent as string | undefined;
     const completedAt = meta?.completed_at as string | undefined;
     const sections = meta?.sections_count as number | undefined;
@@ -1458,18 +973,11 @@ function SourceMetadata({ source }: { source: ClientSource }) {
             <span>{respondent}</span>
           </div>
         )}
-        {extractionResults && (
-          <div className="flex items-center gap-1.5 text-xs text-primary/70">
-            <Sparkles size={12} className="shrink-0" />
-            <span>{extractionResults.pain_points ?? 0} Pain Points, {extractionResults.processes ?? 0} Prozesse, {extractionResults.opportunities ?? 0} Chancen</span>
-          </div>
-        )}
       </div>
     );
   }
 
   if (source.type === 'research') {
-    // Research-specific: topic, source URL
     const topic = meta?.topic as string | undefined;
     const sourceUrl = meta?.source_url as string | undefined;
 
@@ -1495,12 +1003,6 @@ function SourceMetadata({ source }: { source: ClientSource }) {
       <div className="text-xs text-muted-foreground">
         {new Date(source.created_at).toLocaleDateString('de-DE')}
       </div>
-      {extractionResults && (
-        <div className="flex items-center gap-1.5 text-xs text-primary/70 mt-1">
-          <Sparkles size={12} className="shrink-0" />
-          <span>{extractionResults.pain_points ?? 0} Pain Points, {extractionResults.processes ?? 0} Prozesse, {extractionResults.opportunities ?? 0} Chancen</span>
-        </div>
-      )}
     </div>
   );
 }
@@ -1573,4 +1075,3 @@ function EmptyState({ icon: Icon, text }: { icon: typeof Sparkles; text: string 
     </div>
   );
 }
-

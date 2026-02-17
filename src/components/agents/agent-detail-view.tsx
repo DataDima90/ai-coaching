@@ -5,10 +5,8 @@ import Link from 'next/link';
 import {
   Network,
   ScanSearch,
-  Sparkles,
-  BarChart3,
-  ArrowUpDown,
   Globe,
+  ShieldCheck,
   ChevronRight,
 } from 'lucide-react';
 import type { AgentId } from '@/types/agent';
@@ -24,10 +22,8 @@ import { cn } from '@/lib/utils';
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   Network,
   ScanSearch,
-  Sparkles,
-  BarChart3,
-  ArrowUpDown,
   Globe,
+  ShieldCheck,
 };
 
 interface AgentDetailViewProps {

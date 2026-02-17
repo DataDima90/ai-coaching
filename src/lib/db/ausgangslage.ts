@@ -14,6 +14,7 @@ import type {
   DimensionSummaryRow,
   ExtractedFinding,
   FindingConfidence,
+  StakeholderLevel,
 } from '@/types/ausgangslage';
 
 // ── Load Findings ───────────────────────────────────────
@@ -62,9 +63,17 @@ export async function loadFindings(
     citationsByFinding.set(row.finding_id, list);
   }
 
+  // Compute source_count (unique source_ids per finding)
+  const sourceCountByFinding = new Map<string, number>();
+  for (const [findingId, cits] of citationsByFinding) {
+    const uniqueSources = new Set(cits.map((c) => c.source_id).filter(Boolean));
+    sourceCountByFinding.set(findingId, uniqueSources.size);
+  }
+
   return (findingRows as FindingRow[]).map((row) => ({
     ...toFinding(row),
     citations: citationsByFinding.get(row.id) ?? [],
+    source_count: sourceCountByFinding.get(row.id) ?? 0,
   }));
 }
 
@@ -105,9 +114,16 @@ export async function loadFindingsBySource(sourceId: string): Promise<Finding[]>
     citationsByFinding.set(row.finding_id, list);
   }
 
+  const sourceCountByFinding = new Map<string, number>();
+  for (const [fId, cits] of citationsByFinding) {
+    const uniqueSources = new Set(cits.map((c) => c.source_id).filter(Boolean));
+    sourceCountByFinding.set(fId, uniqueSources.size);
+  }
+
   return (findingRows as FindingRow[]).map((row) => ({
     ...toFinding(row),
     citations: citationsByFinding.get(row.id) ?? [],
+    source_count: sourceCountByFinding.get(row.id) ?? 0,
   }));
 }
 
@@ -227,6 +243,9 @@ export async function saveFindings(
           created_by: 'agent:scout',
           updated_by: 'agent:scout',
           sort_order: nextOrder,
+          affected_departments: extracted.affected_departments ?? [],
+          affected_processes: extracted.affected_processes ?? [],
+          stakeholder_level: extracted.stakeholder_level ?? null,
         })
         .select('id')
         .single();
@@ -347,6 +366,31 @@ export async function loadFindingCounts(
   return counts as Record<AusganglageDimensionKey, number>;
 }
 
+// ── Facet Stats (for Übersicht tab) ─────────────────────
+
+export async function loadFacetStats(clientId: string): Promise<{
+  departmentCounts: Record<string, number>;
+  totalFindings: number;
+}> {
+  const { data, error } = await supabase
+    .from('findings')
+    .select('affected_departments')
+    .eq('client_id', clientId)
+    .neq('status', 'superseded');
+
+  if (error) throw new Error(`Failed to load facet stats: ${error.message}`);
+
+  const counts: Record<string, number> = {};
+  let total = 0;
+  for (const row of data ?? []) {
+    total++;
+    for (const dept of (row.affected_departments ?? [])) {
+      counts[dept] = (counts[dept] ?? 0) + 1;
+    }
+  }
+  return { departmentCounts: counts, totalFindings: total };
+}
+
 // ── Internal Helpers ────────────────────────────────────
 
 async function insertCitations(
@@ -380,7 +424,7 @@ function upgradeConfidence(current: FindingConfidence): FindingConfidence {
   return 'high'; // Already high, stays high
 }
 
-function toFinding(row: FindingRow): Omit<Finding, 'citations'> {
+function toFinding(row: FindingRow): Omit<Finding, 'citations' | 'source_count'> {
   return {
     id: row.id,
     client_id: row.client_id,
@@ -397,6 +441,9 @@ function toFinding(row: FindingRow): Omit<Finding, 'citations'> {
     sort_order: row.sort_order,
     created_at: row.created_at,
     updated_at: row.updated_at,
+    affected_departments: row.affected_departments ?? [],
+    affected_processes: row.affected_processes ?? [],
+    stakeholder_level: row.stakeholder_level as StakeholderLevel | null,
   };
 }
 

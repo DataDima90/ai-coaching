@@ -13,6 +13,11 @@ import { AgentBadge } from '@/components/agent-badge';
 import Link from 'next/link';
 import { ArrowLeft, AlertCircle } from 'lucide-react';
 
+// Large content threshold (chars) — above this, pre-upload to temp storage
+const LARGE_CONTENT_THRESHOLD = 3000;
+// How many chars of the original to include as preview for ORION
+const PREVIEW_LENGTH = 1500;
+
 interface ChatViewProps {
   clientId?: string;
   clientName?: string;
@@ -146,6 +151,7 @@ export function ChatView({ clientId, clientName, hideHeader }: ChatViewProps) {
         if (output.clientDataChanged) {
           console.log('[ChatView] Client data changed, invalidating');
           invalidateClientData();
+          dispatchPanelEvent({ type: 'refresh_data' });
         }
       }
     }
@@ -171,9 +177,84 @@ export function ChatView({ clientId, clientName, hideHeader }: ChatViewProps) {
   }, [loadSessions]);
 
   const handleSend = useCallback(async (content: string, attachment?: FileAttachment) => {
-    const messageContent = attachment
-      ? `${content ? `${content}\n\n` : 'Bitte analysiere folgendes Transkript:\n\n'}---\n${attachment.name}\n---\n${attachment.content}`
-      : content;
+    // Determine which text blob is the "large content" to potentially pre-upload.
+    // Two input paths:
+    //   a) ChatInput with attachment → attachment.content is the large part
+    //   b) InlineSourceInput (injected string) → full text embedded in content string
+    const textToCheck = attachment?.content ?? content;
+    const isLargeContent = textToCheck.length > LARGE_CONTENT_THRESHOLD;
+
+    let messageContent: string;
+
+    if (isLargeContent) {
+      // Pre-upload large content to temp storage — ORION only sees a preview
+      try {
+        // Extract the actual document text for pre-upload
+        let docText: string;
+        let fileName: string;
+        let preamble: string;
+
+        if (attachment) {
+          // Path A: ChatInput with file attachment
+          docText = attachment.content;
+          fileName = attachment.name;
+          preamble = content || '';
+        } else {
+          // Path B: InlineSourceInput injected string
+          // Format: "Hier ist ein Transkript für BMW:\n\n---\nfilename\n---\n[content]"
+          const headerMatch = content.match(/^([\s\S]*?\n---\n)([\s\S]*?)\n---\n([\s\S]*)$/);
+          if (headerMatch) {
+            preamble = headerMatch[1] + headerMatch[2] + '\n---';
+            fileName = headerMatch[2].trim();
+            docText = headerMatch[3];
+          } else {
+            // No structured format — treat entire content as document
+            docText = content;
+            fileName = 'Dokument';
+            preamble = '';
+          }
+        }
+
+        const wordCount = docText.split(/\s+/).filter(Boolean).length;
+        const lineCount = docText.split('\n').length;
+        const preview = docText.slice(0, PREVIEW_LENGTH);
+
+        const res = await fetch('/api/temp-content', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            content: docText,
+            metadata: { fileName, wordCount, lineCount },
+          }),
+        });
+
+        if (!res.ok) throw new Error('Pre-upload failed');
+        const { tempId } = await res.json();
+
+        // Build truncated message: preamble + preview + tempId reference
+        // The marker text is an explicit instruction to ORION to call save_source
+        const marker = `\n\n[AKTION ERFORDERLICH: Dies ist nur ein Preview. Der vollständige Text (${wordCount} Wörter, ${lineCount} Zeilen) ist NICHT gespeichert — er liegt temporär unter tempContentId="${tempId}". Du MUSST jetzt save_source mit tempContentId="${tempId}" aufrufen, sonst geht der Text verloren!]`;
+        if (attachment) {
+          const userNote = preamble ? `${preamble}\n\n` : '';
+          messageContent = `${userNote}---\n${fileName}\n---\n${preview}${marker}`;
+        } else if (preamble) {
+          messageContent = `${preamble}\n${preview}${marker}`;
+        } else {
+          messageContent = `${preview}${marker}`;
+        }
+      } catch (err) {
+        console.error('Pre-upload failed, falling back to full content:', err);
+        // Fallback: send full content through LLM (old behavior)
+        messageContent = attachment
+          ? `${content ? `${content}\n\n` : ''}---\n${attachment.name}\n---\n${attachment.content}`
+          : content;
+      }
+    } else {
+      // Small content — send directly (no pre-upload needed)
+      messageContent = attachment
+        ? `${content ? `${content}\n\n` : ''}---\n${attachment.name}\n---\n${attachment.content}`
+        : content;
+    }
 
     // Check if we need a new session (first message or timeout)
     let sessionId = activeSessionId;

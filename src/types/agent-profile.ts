@@ -30,8 +30,9 @@ export interface AgentTool {
 
 export interface AgentStats {
   agentId: AgentId;
-  totalPipelines: number;           // Distinct pipeline runs
+  totalActions: number;             // All logged actions
   totalCompletions: number;         // Completed tool_result entries
+  totalErrors: number;              // Error entries
   avgDurationMs: number | null;     // Average execution time
   lastActivity: string | null;      // ISO timestamp
 }
@@ -40,14 +41,14 @@ export interface AgentActivityEntry {
   id: string;
   timestamp: string;
   agent: AgentId;
-  type: string;                     // 'decision' | 'tool_call' | 'tool_result' | 'checkpoint' | 'error'
+  type: string;                     // 'tool_call' | 'tool_result' | 'decision' | 'error'
+  toolName?: string;
   content: string;
   durationMs?: number;
+  data?: Record<string, unknown>;
   // Joined data:
   clientId?: string;
   clientName?: string;
-  beraterName?: string;
-  pipelineId?: string;
 }
 
 export interface AgentProjectBreakdown {

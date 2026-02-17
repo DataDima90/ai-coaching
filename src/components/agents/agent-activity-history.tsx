@@ -152,9 +152,6 @@ export function AgentActivityHistory({ agentId, projectBreakdown }: AgentActivit
                 </span>
                 <span className="text-xs text-muted-foreground truncate">
                   {entry.clientName ?? '—'}
-                  {entry.beraterName && (
-                    <span className="text-muted-foreground/50"> · {entry.beraterName}</span>
-                  )}
                 </span>
               </div>
             ))}

@@ -1,6 +1,5 @@
 import { supabase } from './supabase';
 import { Client, ClientWithBerater, CreateClientInput, MilestoneStep } from '@/types/client';
-import { PipelineResults } from '@/types/pipeline-results';
 
 // Fields that can be updated on a client
 export interface UpdateClientInput {
@@ -8,24 +7,6 @@ export interface UpdateClientInput {
   industry?: string | null;
   current_milestone?: MilestoneStep;
   is_active?: boolean;
-}
-
-// Pipeline status derived from results
-export type PipelineStatus =
-  | 'new'           // No results yet
-  | 'extracted'     // Extraction done
-  | 'generated'     // Use cases generated
-  | 'evaluated'     // Use cases evaluated
-  | 'complete';     // Ranking done
-
-export interface ClientWithStatus extends Client {
-  pipelineStatus: PipelineStatus;
-  pipelineSummary: {
-    painPointsCount: number;
-    useCasesCount: number;
-    topFiveReady: boolean;
-  };
-  nextStep: string;
 }
 
 export async function createClient(
@@ -245,65 +226,3 @@ export async function deleteContact(contactId: string): Promise<void> {
   if (error) throw new Error(`Failed to delete contact: ${error.message}`);
 }
 
-function determinePipelineStatus(results: PipelineResults | null): PipelineStatus {
-  if (!results) return 'new';
-  if (results.ranking) return 'complete';
-  if (results.evaluated_use_cases?.length) return 'evaluated';
-  if (results.use_cases?.length) return 'generated';
-  if (results.extraction) return 'extracted';
-  return 'new';
-}
-
-function determineNextStep(status: PipelineStatus): string {
-  switch (status) {
-    case 'new': return 'Transkript hochladen';
-    case 'extracted': return 'Use Cases generieren';
-    case 'generated': return 'Use Cases bewerten';
-    case 'evaluated': return 'Ranking erstellen';
-    case 'complete': return 'Analyse abgeschlossen';
-  }
-}
-
-export async function listClientsWithStatus(): Promise<ClientWithStatus[]> {
-  // Load clients
-  const { data: clients, error: clientsError } = await supabase
-    .from('clients')
-    .select('*')
-    .order('updated_at', { ascending: false });
-
-  if (clientsError) throw new Error(`Failed to list clients: ${clientsError.message}`);
-  if (!clients?.length) return [];
-
-  // Load all pipeline results in one query
-  const clientIds = clients.map((c) => c.id);
-  const { data: results, error: resultsError } = await supabase
-    .from('pipeline_results')
-    .select('*')
-    .in('client_id', clientIds);
-
-  if (resultsError) throw new Error(`Failed to load pipeline results: ${resultsError.message}`);
-
-  // Build map of client_id -> results
-  const resultsMap = new Map<string, PipelineResults>();
-  for (const r of results ?? []) {
-    resultsMap.set(r.client_id, r as PipelineResults);
-  }
-
-  // Enrich clients with status
-  return clients.map((client) => {
-    const pipelineResults = resultsMap.get(client.id) ?? null;
-    const pipelineStatus = determinePipelineStatus(pipelineResults);
-    const ranking = pipelineResults?.ranking as { rankedUseCases?: { isTopFive: boolean }[] } | null;
-
-    return {
-      ...client,
-      pipelineStatus,
-      pipelineSummary: {
-        painPointsCount: pipelineResults?.extraction?.painPoints?.length ?? 0,
-        useCasesCount: pipelineResults?.use_cases?.length ?? 0,
-        topFiveReady: ranking?.rankedUseCases?.some((r) => r.isTopFive) ?? false,
-      },
-      nextStep: determineNextStep(pipelineStatus),
-    } as ClientWithStatus;
-  });
-}
