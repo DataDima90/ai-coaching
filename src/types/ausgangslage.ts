@@ -240,9 +240,16 @@ export interface ExtractedFinding {
   match_hint: string | null;
 }
 
+export interface IdentifiedSpeaker {
+  name: string;
+  role: string | null;
+  department: string | null;
+}
+
 export interface AusgangslageExtractionResult {
   findings: ExtractedFinding[];
   source_summary: string;
+  identified_speakers: IdentifiedSpeaker[];
 }
 
 // ── DB Row Types (what comes from Supabase) ─────────────

@@ -32,7 +32,7 @@ export const AGENT_THEME_CLASSES: Record<AgentId, {
     avatarRing: 'ring-primary/20',
     glowColor: 'shadow-primary/25',
   },
-  extractor: {
+  analyst: {
     text: 'text-blue-600 dark:text-blue-400',
     border: 'border-blue-500/30',
     dot: 'bg-blue-600 dark:bg-blue-400',
@@ -98,7 +98,7 @@ export const AGENT_THEME_CLASSES: Record<AgentId, {
 const AGENT_NAMES: Record<AgentId, string> = {
   coordinator: 'ORION',
   researcher: 'VEGA',
-  extractor: 'SCOUT',
+  analyst: 'SCOUT',
   generator: 'SPARK',
   evaluator: 'PRISM',
   ranker: 'COMPASS',
@@ -109,7 +109,7 @@ const AGENT_NAMES: Record<AgentId, string> = {
 const AGENT_ROLES: Record<AgentId, string> = {
   coordinator: 'Teamleitung',
   researcher: 'Rechercheur',
-  extractor: 'Analyst',
+  analyst: 'Analyst',
   generator: 'Ideengeber',
   evaluator: 'Bewerter',
   ranker: 'Stratege',
@@ -120,7 +120,7 @@ const AGENT_ROLES: Record<AgentId, string> = {
 const AGENT_ICONS: Record<AgentId, React.ComponentType<{ className?: string; size?: number }>> = {
   coordinator: Network,
   researcher: Globe,
-  extractor: ScanSearch,
+  analyst: ScanSearch,
   generator: Sparkles,
   evaluator: BarChart3,
   ranker: ArrowUpDown,

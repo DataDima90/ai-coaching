@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import type {
-  Finding, AusganglageDimensionKey, DimensionSummary,
+  Finding, AusganglageDimensionKey, DimensionSummary, AusganglageDimension,
 } from '@/types/ausgangslage';
 import {
   AUSGANGSLAGE_DIMENSIONS, REIFEGRAD_DIMENSIONS, KONTEXT_DIMENSIONS,
@@ -146,10 +146,6 @@ export function AusgangslageFindingsView({ clientId }: AusgangslageProps) {
     );
   }
 
-  if (findings.length === 0) {
-    return null; // Let parent handle empty state
-  }
-
   return (
     <div className="space-y-8">
       {/* Reifegrad Overview */}
@@ -210,9 +206,6 @@ function ReifegradOverview({
   findingsByDim: Map<AusganglageDimensionKey, Finding[]>;
 }) {
   const reifegradDims = REIFEGRAD_DIMENSIONS;
-  const hasSummaries = summaries.some((s) => s.reifegrad != null);
-
-  if (!hasSummaries && findingsByDim.size === 0) return null;
 
   return (
     <div className="glass-card rounded-xl p-5 border border-border/50">
@@ -259,7 +252,7 @@ function DimensionAccordion({
   expandedFindings,
   onToggleFinding,
 }: {
-  dimension: { key: AusganglageDimensionKey; label: string; leitfrage: string; iconName: string; color: string; category: string };
+  dimension: AusganglageDimension;
   findings: Finding[];
   summary?: DimensionSummary;
   isExpanded: boolean;
@@ -272,12 +265,11 @@ function DimensionAccordion({
   const colorClasses = dimensionColor(dimension.color);
 
   return (
-    <div className={`glass-card rounded-xl border border-border/50 overflow-hidden ${count === 0 ? 'opacity-50' : ''}`}>
+    <div className="glass-card rounded-xl border border-border/50 overflow-hidden">
       {/* Header */}
       <button
         onClick={onToggle}
         className="w-full flex items-center justify-between p-4 hover:bg-muted/20 transition-colors text-left"
-        disabled={count === 0}
       >
         <div className="flex items-center gap-3">
           <div className={`w-8 h-8 rounded-lg flex items-center justify-center border ${colorClasses}`}>
@@ -299,12 +291,15 @@ function DimensionAccordion({
               Stufe {summary.reifegrad}
             </Badge>
           )}
-          <Badge variant="secondary" className="text-[10px]">{count}</Badge>
-          {count > 0 && (
-            isExpanded
-              ? <ChevronUp size={14} className="text-muted-foreground/40" />
-              : <ChevronDown size={14} className="text-muted-foreground/40" />
+          {count > 0 ? (
+            <Badge variant="secondary" className="text-[10px]">{count}</Badge>
+          ) : (
+            <Badge variant="outline" className="text-[10px] text-muted-foreground/50">0</Badge>
           )}
+          {isExpanded
+            ? <ChevronUp size={14} className="text-muted-foreground/40" />
+            : <ChevronDown size={14} className="text-muted-foreground/40" />
+          }
         </div>
       </button>
 
@@ -327,6 +322,25 @@ function DimensionAccordion({
               onToggle={() => onToggleFinding(finding.id)}
             />
           ))}
+        </div>
+      )}
+
+      {/* Empty state with sub-aspects */}
+      {isExpanded && count === 0 && (
+        <div className="border-t border-border/30 px-4 py-4">
+          <p className="text-xs text-muted-foreground/60 mb-3">
+            Noch keine Erkenntnisse. Diese Dimension untersucht:
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {dimension.subAspects.map((aspect) => (
+              <span
+                key={aspect}
+                className="text-[10px] px-2 py-0.5 rounded-full border border-border/50 text-muted-foreground/50"
+              >
+                {aspect}
+              </span>
+            ))}
+          </div>
         </div>
       )}
     </div>

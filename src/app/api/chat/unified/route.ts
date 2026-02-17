@@ -3,7 +3,6 @@ import { createAnthropic } from '@ai-sdk/anthropic';
 import { z } from 'zod';
 import { buildUnifiedSystemPrompt } from '@/lib/agents/conversational-coordinator';
 import { saveMessage } from '@/lib/db/messages';
-import { runExtraction } from '@/lib/stages/extract';
 import { runAusgangslageExtraction } from '@/lib/stages/extract-ausgangslage';
 import { saveFindings, loadFindingContext, loadFindings, loadDimensionSummaries, loadFindingCounts } from '@/lib/db/ausgangslage';
 import { runResearch } from '@/lib/stages/research';
@@ -904,7 +903,7 @@ export async function POST(request: Request) {
         // =================================================================
 
         extract_insights: {
-          description: 'Analysiert eine Quelle und extrahiert Pain Points, Prozesse und Opportunities. Nutze NACH save_source wenn der Nutzer die Analyse bestätigt hat. Kann auch direkt mit Transkript-Text aufgerufen werden.',
+          description: 'Analysiert eine Quelle mit SCOUT und extrahiert Findings in 8 Dimensionen (Ausgangslage v3). Nutze NACH save_source wenn der Nutzer die Analyse bestätigt hat.',
           inputSchema: z.object({
             sourceId: z.string().optional().describe('ID einer gespeicherten Quelle (bevorzugt — nach save_source)'),
             transcript: z.string().optional().describe('Alternativ: Direkter Transkript-Text (Rueckwaertskompatibilitaet)'),
@@ -976,9 +975,32 @@ export async function POST(request: Request) {
                 resolvedSourceName
               );
 
-              // ── Legacy extraction (for SPARK compatibility) ──
-              const extraction = await runExtraction(sourceContent);
-              await savePipelineResults(targetClientId, { extraction });
+              // ── Auto-create contacts from identified speakers ──
+              let contactsCreated = 0;
+              if (ausgangslageResult.identified_speakers?.length > 0) {
+                try {
+                  const existingContacts = await listDbContacts(targetClientId);
+                  const existingNames = new Set(
+                    existingContacts.map((c) => c.name.toLowerCase().trim())
+                  );
+
+                  for (const speaker of ausgangslageResult.identified_speakers) {
+                    const normalizedName = speaker.name.toLowerCase().trim();
+                    if (!existingNames.has(normalizedName)) {
+                      await addDbContact(targetClientId, {
+                        name: speaker.name,
+                        role: speaker.role ?? undefined,
+                        contactType: 'teilnehmer',
+                      });
+                      existingNames.add(normalizedName);
+                      contactsCreated++;
+                    }
+                  }
+                } catch (contactError) {
+                  console.error('Failed to auto-create contacts:', contactError);
+                  // Non-critical — don't fail the extraction
+                }
+              }
 
               // Update source metadata if we have a sourceId
               if (resolvedSourceId) {
@@ -987,14 +1009,19 @@ export async function POST(request: Request) {
                   findingsByDim[f.dimension] = (findingsByDim[f.dimension] ?? 0) + 1;
                 }
 
+                // Count findings by type for backward-compatible metadata
+                const schmerzpunkteCount = findingsByDim['schmerzpunkte'] ?? 0;
+                const prozesseCount = findingsByDim['prozesse'] ?? 0;
+
                 await updateSourceMetadata(resolvedSourceId, {
                   status: 'completed',
                   extracted_at: new Date().toISOString(),
+                  // Backward-compatible: Daten-Tab uses extraction_results to detect analyzed sources
                   extraction_results: {
-                    pain_points: extraction.painPoints.length,
-                    processes: extraction.processes.length,
-                    opportunities: extraction.opportunities.length,
-                    summary: extraction.summary,
+                    pain_points: schmerzpunkteCount,
+                    processes: prozesseCount,
+                    opportunities: 0,
+                    summary: ausgangslageResult.source_summary,
                   },
                   ausgangslage_results: {
                     total_findings: ausgangslageResult.findings.length,
@@ -1009,14 +1036,12 @@ export async function POST(request: Request) {
 
               return {
                 success: true,
-                painPoints: extraction.painPoints.length,
-                processes: extraction.processes.length,
-                opportunities: extraction.opportunities.length,
                 findings: ausgangslageResult.findings.length,
                 findingsCreated: accResult.created,
                 findingsUpdated: accResult.updated,
+                contactsCreated,
+                identifiedSpeakers: ausgangslageResult.identified_speakers,
                 summary: ausgangslageResult.source_summary,
-                details: extraction,
                 panelControl: { type: 'navigate_tab', tab: 'ausgangslage' },
               };
             } catch (error) {

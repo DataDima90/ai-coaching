@@ -1,15 +1,13 @@
 'use client';
 
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { ExtractionResult, PainPoint, Process, Opportunity } from '@/types/insights';
+import { ExtractionResult } from '@/types/insights';
 import { UseCase, EvaluatedUseCase, RankedUseCase } from '@/types/pipeline';
 import { StrategicSynthesis } from '@/types/synthesis';
 import { ClientSource } from '@/types/sources';
-import { DimensionAnswer } from '@/types/dimensions';
 import { PanelTab } from '@/types/panel-control';
 import { ClientResearch } from '@/types/research';
 import { useAppShell } from '@/components/app-shell';
-import { OrganisationsprofilSection } from '@/components/organisationsprofil';
 import { ProfilSection } from '@/components/profil-section';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -66,29 +64,6 @@ const NAV_SECTIONS: NavItem[][] = [
 
 // ─── Color helpers (dual light/dark) ─────────────────────
 
-function severityColor(level: 'high' | 'medium' | 'low') {
-  switch (level) {
-    case 'high': return 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20';
-    case 'medium': return 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20';
-    case 'low': return 'bg-green-500/10 text-green-600 dark:text-green-400 border-green-500/20';
-  }
-}
-
-function priorityColor(priority: 1 | 2 | 3) {
-  switch (priority) {
-    case 1: return 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20';
-    case 2: return 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20';
-    case 3: return 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20';
-  }
-}
-
-function priorityBorderColor(priority: 1 | 2 | 3) {
-  switch (priority) {
-    case 1: return 'border-l-red-500/60';
-    case 2: return 'border-l-amber-500/60';
-    case 3: return 'border-l-blue-500/60';
-  }
-}
 
 // ─── Main Component ───────────────────────────────────────
 
@@ -103,8 +78,6 @@ export interface ResultsPanelProps {
   synthesis: StrategicSynthesis | null;
   sources: ClientSource[];
   onSourcesChange?: () => void;
-  dimensionAnswers?: DimensionAnswer[];
-  onDimensionsChange?: () => void;
   research: ClientResearch | null;
   pipelineProgress: {
     extraction: boolean;
@@ -115,7 +88,7 @@ export interface ResultsPanelProps {
   };
 }
 
-export function ResultsPanel({ clientId, clientName, clientIndustry, extraction, useCases, evaluatedUseCases, rankedUseCases, synthesis, sources, onSourcesChange, dimensionAnswers, onDimensionsChange, research, pipelineProgress }: ResultsPanelProps) {
+export function ResultsPanel({ clientId, clientName, clientIndustry, extraction, useCases, evaluatedUseCases, rankedUseCases, synthesis, sources, onSourcesChange, research, pipelineProgress }: ResultsPanelProps) {
   const [activeSection, setActiveSection] = useState<Section>('übersicht');
   const { panelState, dispatchPanelEvent } = useAppShell();
 
@@ -132,12 +105,8 @@ export function ResultsPanel({ clientId, clientName, clientIndustry, extraction,
       const { id, type } = panelState.highlightedItem;
       // Build element ID based on type
       let elementId = '';
-      if (type === 'painpoint') elementId = `pp-${id}`;
-      else if (type === 'process') elementId = `proc-${id}`;
-      else if (type === 'opportunity') elementId = `opp-${id}`;
-      else if (type === 'usecase') elementId = `uc-${id}`;
+      if (type === 'usecase') elementId = `uc-${id}`;
       else if (type === 'source') elementId = `source-${id}`;
-      else if (type === 'theme') elementId = `theme-${id}`;
 
       const element = document.getElementById(elementId);
       if (element) {
@@ -152,9 +121,6 @@ export function ResultsPanel({ clientId, clientName, clientIndustry, extraction,
     }
   }, [panelState.highlightedItem, dispatchPanelEvent]);
 
-  const painPoints = extraction?.painPoints ?? [];
-  const processes = extraction?.processes ?? [];
-  const opportunities = extraction?.opportunities ?? [];
   const allRankedUseCases = rankedUseCases ?? [];
   const topFive = allRankedUseCases.filter((r) => r.isTopFive);
 
@@ -175,7 +141,7 @@ export function ResultsPanel({ clientId, clientName, clientIndustry, extraction,
 
   function getCount(id: Section): number | null {
     switch (id) {
-      case 'ausgangslage': return (synthesis?.themes.length ?? 0) || painPoints.length || null;
+      case 'ausgangslage': return null;
       case 'handlungsfelder': return useCaseCount || null;
       case 'daten': return sources.length || null;
       default: return null;
@@ -330,17 +296,8 @@ export function ResultsPanel({ clientId, clientName, clientIndustry, extraction,
             </TabLayout>
           )}
           {activeSection === 'ausgangslage' && (
-            <TabLayout title="Ausgangslage" subtitle="Wo stehen sie heute?" icon={ClipboardCheck} count={painPoints.length + processes.length + opportunities.length}>
-              <AusgangslageSection
-                extraction={extraction}
-                synthesis={synthesis}
-                painPoints={painPoints}
-                processes={processes}
-                opportunities={opportunities}
-                clientId={clientId}
-                dimensionAnswers={dimensionAnswers ?? []}
-                onDimensionsChange={onDimensionsChange}
-              />
+            <TabLayout title="Ausgangslage" subtitle="Wo stehen sie heute?" icon={ClipboardCheck}>
+              <AusgangslageSection clientId={clientId} />
             </TabLayout>
           )}
           {activeSection === 'handlungsfelder' && (
@@ -840,554 +797,11 @@ function BeraterNotiz({ clientId }: { clientId: string }) {
 
 // ─── Tab 3: Ausgangslage (Dual Mode) ─────────────────────
 
-function AusgangslageSection({
-  extraction,
-  synthesis,
-  painPoints,
-  processes,
-  opportunities,
-  clientId,
-  dimensionAnswers,
-  onDimensionsChange,
-}: {
-  extraction: ExtractionResult | null;
-  synthesis: StrategicSynthesis | null;
-  painPoints: PainPoint[];
-  processes: Process[];
-  opportunities: Opportunity[];
-  clientId: string;
-  dimensionAnswers: DimensionAnswer[];
-  onDimensionsChange?: () => void;
-}) {
-  const hasExtraction = !!extraction;
-
-  return (
-    <div className="space-y-8">
-      {/* v3 Findings Model — 8 Dimensions with Citations */}
-      <AusgangslageFindingsView clientId={clientId} />
-
-      {/* Legacy extraction results (shown if v3 findings empty but old extraction exists) */}
-      {hasExtraction && (
-        synthesis && synthesis.themes.length > 0
-          ? <AusgangslageSynthesisMode synthesis={synthesis} painPoints={painPoints} processes={processes} opportunities={opportunities} />
-          : <AusgangslageExtractionMode extraction={extraction} painPoints={painPoints} processes={processes} opportunities={opportunities} />
-      )}
-    </div>
-  );
+function AusgangslageSection({ clientId }: { clientId: string }) {
+  return <AusgangslageFindingsView clientId={clientId} />;
 }
 
-function AusgangslageExtractionMode({
-  extraction,
-  painPoints,
-  processes,
-  opportunities,
-}: {
-  extraction: ExtractionResult;
-  painPoints: PainPoint[];
-  processes: Process[];
-  opportunities: Opportunity[];
-}) {
-  const [expandedCards, setExpandedCards] = useState<Set<string>>(new Set());
 
-  function toggleCard(key: string) {
-    setExpandedCards((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  }
-
-  function truncate(text: string, maxLength: number = 100): string {
-    if (text.length <= maxLength) return text;
-    return text.slice(0, maxLength).trim() + '...';
-  }
-
-  return (
-    <div className="space-y-10">
-      {extraction.summary && (
-        <div className="glass-card rounded-xl p-5 border border-blue-500/20 bg-blue-500/5">
-          <h3 className="text-xs font-semibold text-blue-600 dark:text-blue-400 uppercase tracking-wider mb-2">Zusammenfassung</h3>
-          <p className="text-sm text-foreground/80 leading-relaxed">{extraction.summary}</p>
-        </div>
-      )}
-
-      {/* Pain Points */}
-      {painPoints.length > 0 && (
-        <div>
-          <div className="flex items-center gap-2 mb-4">
-            <div className="w-1 h-5 rounded-full bg-red-500/60" />
-            <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">
-              Pain Points ({painPoints.length})
-            </h3>
-          </div>
-          <div className="space-y-3">
-            {painPoints.map((pp, i) => {
-              const cardKey = `pp-${i}`;
-              const isExpanded = expandedCards.has(cardKey);
-              const hasDetails = !!pp.quote || pp.description.length > 100;
-
-              return (
-                <div
-                  key={i}
-                  id={cardKey}
-                  onClick={() => hasDetails && toggleCard(cardKey)}
-                  className={`glass-card rounded-xl border border-border/50 border-l-4 border-l-red-500/50 overflow-hidden transition-all ${hasDetails ? 'cursor-pointer hover:bg-muted/20' : ''}`}
-                >
-                  <div className="p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-medium">{pp.title}</span>
-                          {hasDetails && !isExpanded && (
-                            <ChevronDown size={14} className="text-muted-foreground/40 shrink-0" />
-                          )}
-                          {hasDetails && isExpanded && (
-                            <ChevronUp size={14} className="text-muted-foreground/40 shrink-0" />
-                          )}
-                        </div>
-                        <p className={`text-sm text-muted-foreground mt-1 leading-relaxed ${!isExpanded ? 'line-clamp-2' : ''}`}>
-                          {isExpanded ? pp.description : truncate(pp.description)}
-                        </p>
-                      </div>
-                      <Badge className={`${severityColor(pp.severity)} shrink-0`}>{pp.severity}</Badge>
-                    </div>
-                    {isExpanded && pp.quote && (
-                      <blockquote className="mt-3 border-l-2 border-muted-foreground/15 pl-3 italic text-xs text-muted-foreground/50">
-                        &ldquo;{pp.quote}&rdquo;
-                      </blockquote>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Processes */}
-      {processes.length > 0 && (
-        <div>
-          <div className="flex items-center gap-2 mb-4">
-            <div className="w-1 h-5 rounded-full bg-blue-500/60" />
-            <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">
-              Prozesse ({processes.length})
-            </h3>
-          </div>
-          <div className="space-y-3">
-            {processes.map((proc, i) => {
-              const cardKey = `proc-${i}`;
-              const isExpanded = expandedCards.has(cardKey);
-              const hasDetails = proc.steps.length > 0 || proc.inefficiencies.length > 0;
-
-              return (
-                <div
-                  key={i}
-                  id={cardKey}
-                  onClick={() => hasDetails && toggleCard(cardKey)}
-                  className={`glass-card rounded-xl border border-border/50 border-l-4 border-l-blue-500/50 overflow-hidden transition-all ${hasDetails ? 'cursor-pointer hover:bg-muted/20' : ''}`}
-                >
-                  <div className="p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-medium">{proc.name}</span>
-                          {hasDetails && (
-                            <span className="text-xs text-muted-foreground/50">
-                              {proc.steps.length > 0 && `${proc.steps.length} Schritte`}
-                              {proc.steps.length > 0 && proc.inefficiencies.length > 0 && ' · '}
-                              {proc.inefficiencies.length > 0 && `${proc.inefficiencies.length} Ineffizienzen`}
-                            </span>
-                          )}
-                          {hasDetails && !isExpanded && (
-                            <ChevronDown size={14} className="text-muted-foreground/40 shrink-0 ml-auto" />
-                          )}
-                          {hasDetails && isExpanded && (
-                            <ChevronUp size={14} className="text-muted-foreground/40 shrink-0 ml-auto" />
-                          )}
-                        </div>
-                        <p className={`text-sm text-muted-foreground mt-1 leading-relaxed ${!isExpanded ? 'line-clamp-2' : ''}`}>
-                          {isExpanded ? proc.description : truncate(proc.description)}
-                        </p>
-                      </div>
-                    </div>
-
-                    {isExpanded && (
-                      <div className="mt-4 space-y-3 pt-3 border-t border-border/30">
-                        {proc.steps.length > 0 && (
-                          <div>
-                            <h4 className="font-semibold text-xs mb-2">Schritte:</h4>
-                            <ol className="list-decimal list-inside text-sm space-y-1 text-muted-foreground">
-                              {proc.steps.map((step, si) => <li key={si}>{step}</li>)}
-                            </ol>
-                          </div>
-                        )}
-                        {proc.inefficiencies.length > 0 && (
-                          <div>
-                            <h4 className="font-semibold text-xs mb-2 text-amber-600 dark:text-amber-400">Ineffizienzen:</h4>
-                            <ul className="list-disc list-inside text-sm space-y-1 text-amber-700 dark:text-amber-300/80">
-                              {proc.inefficiencies.map((ineff, ii) => <li key={ii}>{ineff}</li>)}
-                            </ul>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Opportunities */}
-      {opportunities.length > 0 && (
-        <div>
-          <div className="flex items-center gap-2 mb-4">
-            <div className="w-1 h-5 rounded-full bg-green-500/60" />
-            <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">
-              Opportunities ({opportunities.length})
-            </h3>
-          </div>
-          <div className="space-y-3">
-            {opportunities.map((opp, i) => {
-              const cardKey = `opp-${i}`;
-              const isExpanded = expandedCards.has(cardKey);
-              const hasDetails = opp.relatedPainPoints.length > 0 || opp.description.length > 100;
-
-              return (
-                <div
-                  key={i}
-                  id={cardKey}
-                  onClick={() => hasDetails && toggleCard(cardKey)}
-                  className={`glass-card rounded-xl border border-border/50 border-l-4 border-l-green-500/50 overflow-hidden transition-all ${hasDetails ? 'cursor-pointer hover:bg-muted/20' : ''}`}
-                >
-                  <div className="p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-medium">{opp.title}</span>
-                          {hasDetails && !isExpanded && (
-                            <ChevronDown size={14} className="text-muted-foreground/40 shrink-0" />
-                          )}
-                          {hasDetails && isExpanded && (
-                            <ChevronUp size={14} className="text-muted-foreground/40 shrink-0" />
-                          )}
-                        </div>
-                        <p className={`text-sm text-muted-foreground mt-1 leading-relaxed ${!isExpanded ? 'line-clamp-2' : ''}`}>
-                          {isExpanded ? opp.description : truncate(opp.description)}
-                        </p>
-                      </div>
-                      <Badge className={`${severityColor(opp.impact)} shrink-0`}>{opp.impact}</Badge>
-                    </div>
-
-                    {isExpanded && opp.relatedPainPoints.length > 0 && (
-                      <div className="mt-3 pt-3 border-t border-border/30">
-                        <span className="text-xs text-muted-foreground/60 mr-2">Verknuepft mit:</span>
-                        <div className="inline-flex flex-wrap gap-1.5 mt-1">
-                          {opp.relatedPainPoints.map((pp, pi) => (
-                            <Badge key={pi} variant="secondary" className="text-xs bg-red-500/10 text-red-600 dark:text-red-400">{pp}</Badge>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function AusgangslageSynthesisMode({
-  synthesis,
-  painPoints,
-  processes,
-  opportunities,
-}: {
-  synthesis: StrategicSynthesis;
-  painPoints: PainPoint[];
-  processes: Process[];
-  opportunities: Opportunity[];
-}) {
-  const [expandedItems, setExpandedItems] = useState<Set<string>>(new Set());
-  const sortedThemes = [...synthesis.themes].sort((a, b) => a.priority - b.priority);
-  const [collapsedSections, setCollapsedSections] = useState<Set<number>>(
-    () => new Set(sortedThemes.slice(1).map((_, i) => i + 1))
-  );
-
-  function findPainPoint(title: string): PainPoint | undefined {
-    const t = title.toLowerCase().trim();
-    return painPoints.find((pp) => pp.title.toLowerCase().trim() === t);
-  }
-  function findProcess(name: string): Process | undefined {
-    const n = name.toLowerCase().trim();
-    return processes.find((p) => p.name.toLowerCase().trim() === n);
-  }
-  function findOpportunity(title: string): Opportunity | undefined {
-    const t = title.toLowerCase().trim();
-    return opportunities.find((o) => o.title.toLowerCase().trim() === t);
-  }
-
-  function toggleItem(key: string) {
-    setExpandedItems((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  }
-
-  function toggleSection(index: number) {
-    setCollapsedSections((prev) => {
-      const next = new Set(prev);
-      if (next.has(index)) next.delete(index);
-      else next.add(index);
-      return next;
-    });
-  }
-
-  return (
-    <div className="space-y-8">
-      {/* Executive Brief + Key Findings */}
-      <div className="glass-card rounded-xl p-5 border border-blue-500/20 bg-blue-500/5">
-        <p className="text-sm text-foreground/80 leading-relaxed">{synthesis.executiveBrief}</p>
-        {synthesis.keyFindings.length > 0 && (
-          <div className="mt-4 space-y-1.5">
-            {synthesis.keyFindings.map((finding, i) => (
-              <div key={i} className="flex gap-2 text-sm">
-                <span className="text-blue-600 dark:text-blue-400 shrink-0 mt-0.5">&bull;</span>
-                <span className="text-foreground/70">{finding}</span>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Handlungsfelder */}
-      {sortedThemes.map((theme, i) => {
-        const isCollapsed = collapsedSections.has(i);
-
-        return (
-          <section key={i} id={`theme-${i}`} className="glass-card rounded-xl border border-border/50 overflow-hidden">
-            <button
-              onClick={() => toggleSection(i)}
-              className="w-full flex items-center gap-3 p-4 hover:bg-muted/20 transition-colors"
-            >
-              <Badge className={`${priorityColor(theme.priority)} shrink-0`}>P{theme.priority}</Badge>
-              <h3 className="text-base font-semibold flex-1 text-left">{theme.theme}</h3>
-              <span className="text-xs text-muted-foreground/50 tabular-nums shrink-0">
-                {theme.painPoints.length} PP &middot; {theme.affectedProcesses.length} Proc
-              </span>
-              <ChevronDown size={16} className={`text-muted-foreground/40 shrink-0 transition-transform ${isCollapsed ? '' : 'rotate-180'}`} />
-            </button>
-
-            {!isCollapsed && (
-              <div className="px-5 pb-5 space-y-5 border-t border-border/30">
-                {/* Executive Summary */}
-                <p className="text-sm text-muted-foreground leading-relaxed pt-4">{theme.executiveSummary}</p>
-
-                {/* So-What */}
-                <div className="border-l-2 border-amber-500/40 pl-4 py-1 bg-amber-500/5 rounded-r-lg">
-                  <p className="text-sm text-amber-700 dark:text-amber-200/80 italic">{theme.soWhat}</p>
-                </div>
-
-                {/* Pain Points */}
-                {theme.painPoints.length > 0 && (
-                  <div className="space-y-3">
-                    <div className="flex items-center gap-2">
-                      <div className="w-1.5 h-5 rounded-full bg-red-500/60" />
-                      <h4 className="text-xs font-semibold text-red-600 dark:text-red-400 uppercase tracking-wider">Pain Points ({theme.painPoints.length})</h4>
-                    </div>
-                    <div className="space-y-2 pl-4">
-                      {theme.painPoints.map((pp, pi) => {
-                        const itemKey = `pp-${i}-${pi}`;
-                        const isItemExpanded = expandedItems.has(itemKey);
-                        const fullPP = findPainPoint(pp.title);
-                        const hasDetails = !!fullPP;
-                        return (
-                          <div
-                            key={pi}
-                            className="border-l-2 border-red-500/20 bg-red-500/5 rounded-r-lg overflow-hidden"
-                          >
-                            <button
-                              onClick={() => toggleItem(itemKey)}
-                              className="w-full text-left p-3 hover:bg-red-500/10 transition-colors"
-                            >
-                              <div className="flex items-start gap-2">
-                                <Badge className={`${severityColor(pp.severity)} text-xs shrink-0`}>{pp.severity}</Badge>
-                                <div className="flex-1 min-w-0">
-                                  <span className="text-sm font-medium">{pp.title}</span>
-                                  <p className="text-xs text-muted-foreground mt-1">{pp.businessImpact}</p>
-                                </div>
-                                <ChevronDown size={14} className={`text-muted-foreground/40 shrink-0 mt-1 transition-transform ${isItemExpanded ? 'rotate-180' : ''}`} />
-                              </div>
-                            </button>
-                            {isItemExpanded && hasDetails && fullPP && (
-                              <div className="px-3 pb-3 pt-0 space-y-2 border-t border-red-500/10">
-                                <p className="text-sm text-muted-foreground leading-relaxed">{fullPP.description}</p>
-                                {fullPP.quote && (
-                                  <blockquote className="border-l-2 border-muted-foreground/20 pl-3 italic text-xs text-muted-foreground/60">
-                                    &ldquo;{fullPP.quote}&rdquo;
-                                  </blockquote>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                {/* Processes */}
-                {theme.affectedProcesses.length > 0 && (
-                  <div className="space-y-3">
-                    <div className="flex items-center gap-2">
-                      <div className="w-1.5 h-5 rounded-full bg-blue-500/60" />
-                      <h4 className="text-xs font-semibold text-blue-600 dark:text-blue-400 uppercase tracking-wider">Betroffene Prozesse ({theme.affectedProcesses.length})</h4>
-                    </div>
-                    <div className="space-y-2 pl-4">
-                      {theme.affectedProcesses.map((proc, pi) => {
-                        const itemKey = `proc-${i}-${pi}`;
-                        const isItemExpanded = expandedItems.has(itemKey);
-                        const fullProc = findProcess(proc.name);
-                        const hasDetails = !!fullProc;
-                        return (
-                          <div
-                            key={pi}
-                            className="border-l-2 border-blue-500/20 bg-blue-500/5 rounded-r-lg overflow-hidden"
-                          >
-                            <button
-                              onClick={() => toggleItem(itemKey)}
-                              className="w-full text-left p-3 hover:bg-blue-500/10 transition-colors"
-                            >
-                              <div className="flex items-start gap-2">
-                                <div className="flex-1 min-w-0">
-                                  <span className="text-sm font-medium">{proc.name}</span>
-                                  <p className="text-xs text-muted-foreground mt-1">{proc.howAffected}</p>
-                                </div>
-                                <ChevronDown size={14} className={`text-muted-foreground/40 shrink-0 mt-1 transition-transform ${isItemExpanded ? 'rotate-180' : ''}`} />
-                              </div>
-                            </button>
-                            {isItemExpanded && hasDetails && fullProc && (
-                              <div className="px-3 pb-3 pt-0 space-y-2 border-t border-blue-500/10">
-                                <p className="text-sm text-muted-foreground leading-relaxed">{fullProc.description}</p>
-                                {fullProc.steps && fullProc.steps.length > 0 && (
-                                  <div>
-                                    <h5 className="text-xs font-semibold mb-1.5">Prozessschritte:</h5>
-                                    <ol className="list-decimal list-inside text-xs text-muted-foreground space-y-0.5">
-                                      {fullProc.steps.map((step, si) => <li key={si}>{step}</li>)}
-                                    </ol>
-                                  </div>
-                                )}
-                                {fullProc.inefficiencies && fullProc.inefficiencies.length > 0 && (
-                                  <div>
-                                    <h5 className="text-xs font-semibold text-amber-600 dark:text-amber-400 mb-1.5">Ineffizienzen:</h5>
-                                    <ul className="list-disc list-inside text-xs text-amber-700 dark:text-amber-300/80 space-y-0.5">
-                                      {fullProc.inefficiencies.map((ineff, ii) => <li key={ii}>{ineff}</li>)}
-                                    </ul>
-                                  </div>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                {/* Opportunities */}
-                {theme.opportunities.length > 0 && (
-                  <div className="space-y-3">
-                    <div className="flex items-center gap-2">
-                      <div className="w-1.5 h-5 rounded-full bg-green-500/60" />
-                      <h4 className="text-xs font-semibold text-green-600 dark:text-green-400 uppercase tracking-wider">Opportunities ({theme.opportunities.length})</h4>
-                    </div>
-                    <div className="space-y-2 pl-4">
-                      {theme.opportunities.map((opp, oi) => {
-                        const itemKey = `opp-${i}-${oi}`;
-                        const isItemExpanded = expandedItems.has(itemKey);
-                        const fullOpp = findOpportunity(opp.title);
-                        const hasDetails = !!fullOpp;
-                        return (
-                          <div
-                            key={oi}
-                            className="border-l-2 border-green-500/20 bg-green-500/5 rounded-r-lg overflow-hidden"
-                          >
-                            <button
-                              onClick={() => toggleItem(itemKey)}
-                              className="w-full text-left p-3 hover:bg-green-500/10 transition-colors"
-                            >
-                              <div className="flex items-start gap-2">
-                                <div className="flex-1 min-w-0">
-                                  <span className="text-sm font-medium">{opp.title}</span>
-                                  <p className="text-xs text-muted-foreground mt-1">{opp.potentialValue}</p>
-                                </div>
-                                <ChevronDown size={14} className={`text-muted-foreground/40 shrink-0 mt-1 transition-transform ${isItemExpanded ? 'rotate-180' : ''}`} />
-                              </div>
-                            </button>
-                            {isItemExpanded && hasDetails && fullOpp && (
-                              <div className="px-3 pb-3 pt-0 space-y-2 border-t border-green-500/10">
-                                <p className="text-sm text-muted-foreground leading-relaxed">{fullOpp.description}</p>
-                                {fullOpp.relatedPainPoints && fullOpp.relatedPainPoints.length > 0 && (
-                                  <div className="flex flex-wrap gap-1.5">
-                                    <span className="text-xs text-muted-foreground/60">Verknuepft mit:</span>
-                                    {fullOpp.relatedPainPoints.map((rpp, ri) => (
-                                      <Badge key={ri} variant="secondary" className="text-xs bg-red-500/10 text-red-600 dark:text-red-400">{rpp}</Badge>
-                                    ))}
-                                  </div>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                {/* Recommendation */}
-                <div className="border-l-2 border-green-500/40 pl-4 py-2 bg-green-500/5 rounded-r-lg">
-                  <span className="text-xs font-semibold text-green-600 dark:text-green-400 uppercase tracking-wider">Empfehlung</span>
-                  <p className="text-sm text-green-700 dark:text-green-200/80 mt-1">{theme.recommendation}</p>
-                </div>
-              </div>
-            )}
-          </section>
-        );
-      })}
-
-      {/* Connection Matrix */}
-      {synthesis.connectionMatrix.length > 0 && (
-        <CollapsibleBlock title={`Verbindungskarte (${synthesis.connectionMatrix.length})`}>
-          <div className="space-y-2">
-            {synthesis.connectionMatrix.map((link, i) => (
-              <div key={i} className="flex items-start gap-3 glass-card border border-border/50 rounded-lg px-4 py-3 text-sm">
-                <span className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${
-                  link.severity === 'critical' ? 'bg-red-500' :
-                  link.severity === 'significant' ? 'bg-amber-500' : 'bg-green-500'
-                }`} />
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap mb-1">
-                    <Badge variant="secondary" className="text-xs bg-red-500/10 text-red-600 dark:text-red-400">{link.painPointTitle}</Badge>
-                    <span className="text-muted-foreground">&#8594;</span>
-                    <Badge variant="secondary" className="text-xs bg-blue-500/10 text-blue-600 dark:text-blue-400">{link.processName}</Badge>
-                  </div>
-                  <p className="text-muted-foreground text-xs">{link.relationship}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </CollapsibleBlock>
-      )}
-    </div>
-  );
-}
 
 // ─── Tab 4: Handlungsfelder ──────────────────────────────
 
@@ -2160,18 +1574,3 @@ function EmptyState({ icon: Icon, text }: { icon: typeof Sparkles; text: string 
   );
 }
 
-function CollapsibleBlock({ title, children }: { title: string; children: React.ReactNode }) {
-  const [isOpen, setIsOpen] = useState(false);
-  return (
-    <div>
-      <button
-        onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-foreground transition-colors mb-3"
-      >
-        {isOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-        {title}
-      </button>
-      {isOpen && children}
-    </div>
-  );
-}

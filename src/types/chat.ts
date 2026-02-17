@@ -1,18 +1,18 @@
 // Agent identity for chat messages (extends v1.0 AgentId)
-export type AgentIdentity = 'coordinator' | 'extractor' | 'generator' | 'evaluator' | 'ranker';
+export type AgentIdentity = 'coordinator' | 'analyst' | 'generator' | 'evaluator' | 'ranker';
 
 // Agent display colors for DESIGN-02
 export const AGENT_COLORS: Record<AgentIdentity, string> = {
   coordinator: '#A78BFA', // purple-400
-  extractor: '#60A5FA',  // blue-400
-  generator: '#34D399',  // green-400
-  evaluator: '#FBBF24',  // amber-400
-  ranker: '#F87171',     // red-400
+  analyst: '#60A5FA',     // blue-400
+  generator: '#34D399',   // green-400
+  evaluator: '#FBBF24',   // amber-400
+  ranker: '#F87171',      // red-400
 };
 
 export const AGENT_LABELS: Record<AgentIdentity, string> = {
   coordinator: 'Coordinator',
-  extractor: 'Extractor',
+  analyst: 'Analyst',
   generator: 'Generator',
   evaluator: 'Evaluator',
   ranker: 'Ranker',

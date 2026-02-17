@@ -283,9 +283,16 @@ export const ExtractedFindingSchema = z.object({
   match_hint: z.string().nullable(),
 });
 
+export const IdentifiedSpeakerSchema = z.object({
+  name: z.string().min(1),
+  role: z.string().nullable(),
+  department: z.string().nullable(),
+});
+
 export const AusgangslageExtractionResultSchema = z.object({
   findings: z.array(ExtractedFindingSchema).min(1),
   source_summary: z.string().min(1),
+  identified_speakers: z.array(IdentifiedSpeakerSchema).default([]),
 });
 
 // --- Checkpoint validation for resume/retry requests ---

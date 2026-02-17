@@ -15,14 +15,14 @@ export const AGENT_PROFILES: Record<AgentId, AgentProfile> = {
     icon: 'Network',
     tools: [
       { name: 'run_client_research', description: 'Unternehmens-Research mit Web-Suche starten (VEGA)' },
-      { name: 'run_analyse_source', description: 'Vollständige Analyse-Sequenz starten (SCOUT → SPARK)' },
-      { name: 'run_brainstorm_use_cases', description: 'Neues Brainstorming aus bestehenden Erkenntnissen (SPARK)' },
+      { name: 'save_source', description: 'Quelle speichern (Transkript, Fragebogen, Notizen, Dokument)' },
+      { name: 'extract_insights', description: 'Ausgangslage-Analyse in 8 Dimensionen starten (SCOUT)' },
     ],
-    input: 'Transkript + optionaler Checkpoint von vorherigem Lauf',
+    input: 'Berater-Nachrichten, Quellen, Projektkontext',
     output: 'Orchestrierungs-Entscheidungen, Qualitätschecks, Pipeline-Steuerung',
     dependencies: {
       receivesFrom: [],
-      sendsTo: ['researcher', 'extractor', 'generator'],
+      sendsTo: ['researcher', 'analyst', 'generator'],
     },
     badges: ['Planung', 'Qualitätskontrolle', 'Delegation'],
     model: 'Claude Sonnet 4.5',
@@ -48,33 +48,35 @@ export const AGENT_PROFILES: Record<AgentId, AgentProfile> = {
     output: '7 Research-Dimensionen mit Confidence-Levels, Branchenerkennung, Quellenangaben',
     dependencies: {
       receivesFrom: ['coordinator'],
-      sendsTo: ['extractor', 'generator'],
+      sendsTo: ['analyst', 'generator'],
     },
     badges: ['Web-Research', 'Branchenanalyse', 'Wettbewerbskontext', 'KI-Reifegrad'],
     model: 'Claude Sonnet 4.5',
     maxTokens: 16_384,
   },
 
-  extractor: {
-    id: 'extractor',
+  analyst: {
+    id: 'analyst',
     name: 'SCOUT',
-    role: 'Erkenntnis-Analyse',
+    role: 'Ausgangslage-Analyse',
     description:
-      'SCOUT ist dein Analyst. Er liest Interview-Transkripte und identifiziert ' +
-      'Pain Points, bestehende Prozesse und Chancen für KI-Einsatz. Seine Analyse ' +
-      'bildet die Grundlage für alle weiteren Schritte.',
+      'SCOUT ist dein Analyst. Er analysiert Interview-Transkripte, Fragebogen und Dokumente ' +
+      'und extrahiert Erkenntnisse in 8 Dimensionen der Ausgangslage: ' +
+      'Strategie, Prozesse, Daten, Technologie, Organisation (Reifegrad) sowie ' +
+      'Schmerzpunkte, Erwartungen, Rahmenbedingungen (Kontext). ' +
+      'Neue Erkenntnisse werden akkumuliert — jede weitere Quelle ergänzt das Gesamtbild.',
     isTeamLead: false,
     icon: 'ScanSearch',
     tools: [
-      { name: 'extract_insights', description: 'Strukturierte Extraktion von Pain Points, Prozessen und Chancen' },
+      { name: 'extract_insights', description: 'Analyse in 8 Dimensionen der Ausgangslage (Reifegrad + Kontext)' },
     ],
-    input: 'Interview-Transkript (Freitext)',
-    output: 'Pain Points, Prozesse, Opportunities, Zusammenfassung',
+    input: 'Interview-Transkript, Fragebogen, Notizen, Dokument (Freitext)',
+    output: 'Findings in 8 Dimensionen mit Citations, Severity, Tags',
     dependencies: {
       receivesFrom: ['coordinator'],
-      sendsTo: ['generator', 'synthesizer'],
+      sendsTo: ['generator'],
     },
-    badges: ['Transkript-Analyse', 'Pain Points', 'Prozesse', 'Chancen'],
+    badges: ['Transkript-Analyse', '8 Dimensionen', 'Reifegrad', 'Kontext'],
     model: 'Claude Sonnet 4.5',
     maxTokens: 16_384,
   },
@@ -92,10 +94,10 @@ export const AGENT_PROFILES: Record<AgentId, AgentProfile> = {
     tools: [
       { name: 'generate_use_cases', description: '8-15 KI-Anwendungsfälle aus Erkenntnissen generieren' },
     ],
-    input: 'Extrahierte Pain Points, Prozesse, Chancen (von SCOUT)',
+    input: 'Extrahierte Erkenntnisse (von SCOUT)',
     output: '8-15 Use Cases mit Titel, Beschreibung, Quellverweis',
     dependencies: {
-      receivesFrom: ['coordinator', 'extractor'],
+      receivesFrom: ['coordinator', 'analyst'],
       sendsTo: [],
     },
     badges: ['Ideengenerierung', 'KI-Anwendungsfälle', 'Kreativität'],
@@ -109,7 +111,7 @@ export const AGENT_PROFILES: Record<AgentId, AgentProfile> = {
     role: 'Bewertung & Scoring (inaktiv)',
     description:
       'PRISM ist derzeit nicht im aktiven Team. Zukuenftig kann PRISM Use Cases ' +
-      'bewerten und ranken — aktuell fokussiert sich das Team auf Extraktion und Use-Case-Generierung.',
+      'bewerten und ranken — aktuell fokussiert sich das Team auf Analyse und Use-Case-Generierung.',
     isTeamLead: false,
     icon: 'BarChart3',
     tools: [],
@@ -161,10 +163,10 @@ export const AGENT_PROFILES: Record<AgentId, AgentProfile> = {
     tools: [
       { name: 'strategic_synthesis', description: 'Strategische Themes und Executive Summary erstellen' },
     ],
-    input: 'Extrahierte Insights (von SCOUT)',
+    input: 'Extrahierte Erkenntnisse (von SCOUT)',
     output: 'Strategische Themes, Connection Matrix, Executive Summary',
     dependencies: {
-      receivesFrom: ['extractor'],
+      receivesFrom: ['analyst'],
       sendsTo: [],
     },
     badges: ['Strategische Themes', 'Executive Summary', 'Gesamtbild'],
@@ -182,5 +184,5 @@ export function getAgentDisplayName(id: AgentId): string {
 }
 
 export const AGENT_ORDER: AgentId[] = [
-  'coordinator', 'researcher', 'extractor', 'generator', 'evaluator', 'ranker', 'synthesizer',
+  'coordinator', 'researcher', 'analyst', 'generator', 'evaluator', 'ranker', 'synthesizer',
 ];

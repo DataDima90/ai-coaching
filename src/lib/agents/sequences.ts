@@ -16,8 +16,8 @@ export const SEQUENCES: AgentSequence[] = [
     name: 'Quellen-Analyse',
     description:
       'Analysiert eine Quelle (Transkript, Fragebogen, Notizen oder Dokument) vollständig: ' +
-      'Extrahiert Erkenntnisse (SCOUT) und generiert 8-15 KI-Anwendungsfälle (SPARK).',
-    agents: ['extractor', 'generator'],
+      'Analysiert Erkenntnisse in 8 Dimensionen (SCOUT) und generiert 8-15 KI-Anwendungsfälle (SPARK).',
+    agents: ['analyst', 'generator'],
     inputTypes: ['transcript', 'questionnaire', 'notes', 'document'],
     availableWhen: () => true, // Always available — primary workflow
   },

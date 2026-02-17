@@ -60,7 +60,12 @@ ${AUSGANGSLAGE_DIMENSIONS.filter((d) => d.category === 'kontext')
 
 6. **GRUENDLICHKEIT**: Extrahiere ALLE relevanten Informationen. Lieber zu viele Findings als zu wenige.
 
-7. **SPRACHE**: Antworte auf Deutsch.`;
+7. **SPRECHER-ERKENNUNG**: Identifiziere alle Personen des Kunden-Unternehmens im Transkript.
+   - Nur Mitarbeiter des Kunden (NICHT Interviewer/Berater von 2b AHEAD)
+   - Erfasse Name, Rolle/Position und Abteilung wenn erkennbar
+   - Auch wenn nur der Vorname oder eine Rolle erwaehnt wird (z.B. "Herr Mueller", "der CTO")
+
+8. **SPRACHE**: Antworte auf Deutsch.`;
 
 // ── Tool Schema ─────────────────────────────────────────
 
@@ -138,8 +143,22 @@ const EXTRACT_AUSGANGSLAGE_TOOL = {
         type: 'string',
         description: 'Brief 2-3 sentence summary of this specific source',
       },
+      identified_speakers: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            name: { type: 'string', description: 'Full name of the speaker (e.g. "Dr. Thomas Müller")' },
+            role: { type: ['string', 'null'], description: 'Job title/role if mentioned (e.g. "CTO", "Leiter IT", "Geschäftsführer")' },
+            department: { type: ['string', 'null'], description: 'Department if mentioned (e.g. "IT", "Vertrieb", "Produktion")' },
+          },
+          required: ['name', 'role', 'department'],
+          additionalProperties: false,
+        },
+        description: 'All identifiable speakers/persons from the source. Only include people clearly associated with the client organization (not interviewers/consultants).',
+      },
     },
-    required: ['findings', 'source_summary'],
+    required: ['findings', 'source_summary', 'identified_speakers'],
     additionalProperties: false,
   },
 };

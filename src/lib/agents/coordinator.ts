@@ -138,10 +138,10 @@ export const coordinatorTools: Anthropic.Tool[] = [
   },
 ];
 
-function agentFromToolName(toolName: string): 'extractor' | 'generator' {
+function agentFromToolName(toolName: string): 'analyst' | 'generator' {
   switch (toolName) {
     case 'generate_use_cases': return 'generator';
-    default: return 'extractor';
+    default: return 'analyst';
   }
 }
 

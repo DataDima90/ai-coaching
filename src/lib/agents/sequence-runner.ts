@@ -68,11 +68,9 @@ export async function runSequence(
   const agentNames = completedAgents.map((id) => getAgent(id).profile.name).join(' → ');
   const parts: string[] = [`Sequenz "${sequence.name}" erfolgreich: ${agentNames}`];
 
-  if (state.extraction) {
+  if (state.ausgangslage) {
     parts.push(
-      `${state.extraction.painPoints.length} Pain Points, ` +
-      `${state.extraction.processes.length} Prozesse, ` +
-      `${state.extraction.opportunities.length} Chancen`
+      `${state.ausgangslage.findings.length} Findings in 8 Dimensionen`
     );
   }
   if (state.useCases) {

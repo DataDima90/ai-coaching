@@ -20,14 +20,14 @@ const TOOL_META: Record<string, {
 }> = {
   // Pipeline tools — long-running, show agent + sub-steps
   extract_insights: {
-    label: 'Insight Extraktion',
-    verb: 'Analysiert Transkript',
-    agent: 'extractor',
+    label: 'Ausgangslage-Analyse',
+    verb: 'Analysiert Quelle in 8 Dimensionen',
+    agent: 'analyst',
     steps: [
-      'Transkript wird gelesen...',
-      'Pain Points werden identifiziert...',
-      'Prozesse werden analysiert...',
-      'Opportunities werden extrahiert...',
+      'Quelle wird gelesen...',
+      'Reifegrad-Dimensionen werden analysiert...',
+      'Kontext-Dimensionen werden extrahiert...',
+      'Findings werden mit Citations versehen...',
       'Ergebnisse werden validiert...',
     ],
   },

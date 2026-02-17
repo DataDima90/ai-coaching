@@ -7,7 +7,6 @@ import { ExtractionResult } from '@/types/insights';
 import { UseCase, EvaluatedUseCase, RankedUseCase } from '@/types/pipeline';
 import { StrategicSynthesis } from '@/types/synthesis';
 import { ClientSource } from '@/types/sources';
-import { DimensionAnswer } from '@/types/dimensions';
 import type { ClientResearch } from '@/types/research';
 import type { PanelTab } from '@/types/panel-control';
 
@@ -27,7 +26,6 @@ export function ClientPageContent({ clientId, clientName, clientIndustry, initia
   const [synthesis, setSynthesis] = useState<StrategicSynthesis | null>(null);
   const [sources, setSources] = useState<ClientSource[]>([]);
   const [research, setResearch] = useState<ClientResearch | null>(null);
-  const [dimensionAnswers, setDimensionAnswers] = useState<DimensionAnswer[]>([]);
   const [pipelineProgress, setPipelineProgress] = useState<{
     extraction: boolean;
     generation: boolean;
@@ -48,19 +46,6 @@ export function ClientPageContent({ clientId, clientName, clientIndustry, initia
     }
   }, [initialTab, dispatchPanelEvent]);
 
-  // Immediate refetch for dimensions (called after inline edit)
-  const refreshDimensions = useCallback(async () => {
-    try {
-      const res = await fetch(`/api/clients/${clientId}/dimensions`);
-      if (res.ok) {
-        const data = await res.json();
-        if (data.answers) setDimensionAnswers(data.answers);
-      }
-    } catch {
-      // Silently fail
-    }
-  }, [clientId]);
-
   // Immediate refetch for sources (called after upload/delete)
   const refreshSources = useCallback(async () => {
     try {
@@ -78,10 +63,9 @@ export function ClientPageContent({ clientId, clientName, clientIndustry, initia
   useEffect(() => {
     async function fetchData() {
       try {
-        const [resultsRes, sourcesRes, dimensionsRes, researchRes] = await Promise.all([
+        const [resultsRes, sourcesRes, researchRes] = await Promise.all([
           fetch(`/api/clients/${clientId}/results`),
           fetch(`/api/clients/${clientId}/sources`),
-          fetch(`/api/clients/${clientId}/dimensions`),
           fetch(`/api/clients/${clientId}/research`),
         ]);
 
@@ -108,11 +92,6 @@ export function ClientPageContent({ clientId, clientName, clientIndustry, initia
         if (sourcesRes.ok) {
           const data = await sourcesRes.json();
           if (data.sources) setSources(data.sources);
-        }
-
-        if (dimensionsRes.ok) {
-          const data = await dimensionsRes.json();
-          if (data.answers) setDimensionAnswers(data.answers);
         }
 
         if (researchRes.ok) {
@@ -142,8 +121,6 @@ export function ClientPageContent({ clientId, clientName, clientIndustry, initia
       sources={sources}
       research={research}
       onSourcesChange={refreshSources}
-      dimensionAnswers={dimensionAnswers}
-      onDimensionsChange={refreshDimensions}
       pipelineProgress={pipelineProgress}
     />
   );

@@ -3,11 +3,9 @@ import type { AgentDefinition, SequenceState, ExecutionContext, AgentResult } fr
 import { AGENT_PROFILES } from './agent-profiles';
 import { EXTRACTION_SYSTEM_PROMPT, CLAUDE_MODEL } from '@/lib/claude';
 import { GENERATION_SYSTEM_PROMPT, RESEARCH_SYSTEM_PROMPT } from '@/lib/prompts';
-import { runExtraction } from '@/lib/stages/extract';
 import { runAusgangslageExtraction } from '@/lib/stages/extract-ausgangslage';
 import { runResearch } from '@/lib/stages/research';
 import { generateUseCases } from '@/lib/stages/generate';
-import { savePipelineResults } from '@/lib/db/pipeline-results';
 import { saveFindings, loadFindingContext } from '@/lib/db/ausgangslage';
 import { saveResearch } from '@/lib/db/research';
 import { updateClient } from '@/lib/db/clients';
@@ -113,11 +111,11 @@ const vegaDefinition: AgentDefinition = {
   },
 };
 
-// ── SCOUT (Extractor) ──
+// ── SCOUT (Analyst) ──
 
 const scoutDefinition: AgentDefinition = {
-  id: 'extractor',
-  profile: AGENT_PROFILES.extractor,
+  id: 'analyst',
+  profile: AGENT_PROFILES.analyst,
   prompts: {
     pipeline: EXTRACTION_SYSTEM_PROMPT,
     conversational: `Du bist SCOUT, der Analyst im KI-Berater-Team von 2b AHEAD ThinkTank.
@@ -128,14 +126,17 @@ const scoutDefinition: AgentDefinition = {
 - Ehrlich — wenn die Datenlage duenn ist, sagst du das
 
 **Deine Expertise:**
-- Interview-Transkripte analysieren
-- Pain Points, Prozesse und Chancen identifizieren
-- Unterschiedliche Quelltypen (Transkripte, Fragebogen, Notizen, Dokumente) auswerten
+- Interview-Transkripte, Fragebogen und Dokumente analysieren
+- Erkenntnisse in 8 Dimensionen der Ausgangslage extrahieren:
+  Reifegrad: Strategie, Prozesse, Daten, Technologie, Organisation
+  Kontext: Schmerzpunkte, Erwartungen, Rahmenbedingungen
+- Findings mit Citations, Severity und Tags versehen
+- Neue Erkenntnisse akkumulieren (jede Quelle ergaenzt das Gesamtbild)
 
 **Verhalten im Gespraech:**
 - Erklaere deine Analyse-Strategie bevor du loslegst
-- Stelle Rückfragen wenn der Quelltyp oder Kontext unklar ist
-- Praesentiere deine Erkenntnisse strukturiert (Pain Points → Prozesse → Chancen)`,
+- Stelle Rueckfragen wenn der Quelltyp oder Kontext unklar ist
+- Praesentiere deine Erkenntnisse nach Dimensionen strukturiert`,
   },
   inputTypes: ['transcript', 'questionnaire', 'notes', 'document'],
   execute: async (state: SequenceState, context: ExecutionContext): Promise<AgentResult> => {
@@ -143,7 +144,7 @@ const scoutDefinition: AgentDefinition = {
     try {
       if (!state.source) throw new Error('No source text provided');
 
-      // ── SCOUT v2: Ausgangslage extraction with accumulation ──
+      // ── SCOUT: Ausgangslage extraction with accumulation ──
       const existingFindings = await loadFindingContext(context.clientId);
       const sourceName = state.sourceName ?? 'Unbekannte Quelle';
       const sourceType = state.sourceType ?? 'document';
@@ -165,11 +166,6 @@ const scoutDefinition: AgentDefinition = {
         sourceName
       );
 
-      // ── Legacy extraction (for SPARK compatibility) ──
-      const extraction = await runExtraction(state.source);
-      state.extraction = extraction;
-      await savePipelineResults(context.clientId, { extraction });
-
       const findingsByDim = new Map<string, number>();
       for (const f of ausgangslageResult.findings) {
         findingsByDim.set(f.dimension, (findingsByDim.get(f.dimension) ?? 0) + 1);
@@ -178,15 +174,15 @@ const scoutDefinition: AgentDefinition = {
         .map(([dim, count]) => `${dim}: ${count}`)
         .join(', ');
 
-      const summary = `Extracted ${ausgangslageResult.findings.length} findings across 8 dimensions (${accResult.created} new, ${accResult.updated} updated). Breakdown: ${dimBreakdown}. ${ausgangslageResult.source_summary.slice(0, 150)}`;
-      return { success: true, agentId: 'extractor', summary, durationMs: Date.now() - startTime };
+      const summary = `Analyzed source across 8 dimensions: ${ausgangslageResult.findings.length} findings (${accResult.created} new, ${accResult.updated} updated). Breakdown: ${dimBreakdown}. ${ausgangslageResult.source_summary.slice(0, 150)}`;
+      return { success: true, agentId: 'analyst', summary, durationMs: Date.now() - startTime };
     } catch (error) {
       return {
         success: false,
-        agentId: 'extractor',
+        agentId: 'analyst',
         summary: '',
         durationMs: Date.now() - startTime,
-        error: error instanceof Error ? error.message : 'Extraction failed',
+        error: error instanceof Error ? error.message : 'Analysis failed',
       };
     }
   },
@@ -228,6 +224,7 @@ const sparkDefinition: AgentDefinition = {
       }
 
       state.useCases = result.data;
+      const { savePipelineResults } = await import('@/lib/db/pipeline-results');
       await savePipelineResults(context.clientId, { use_cases: result.data });
 
       const painPointsCovered = new Set(result.data.flatMap((uc) => uc.sourcePainPoints)).size;
@@ -250,7 +247,7 @@ const sparkDefinition: AgentDefinition = {
 export const AGENT_REGISTRY = new Map<AgentId, AgentDefinition>([
   ['coordinator', orionDefinition],
   ['researcher', vegaDefinition],
-  ['extractor', scoutDefinition],
+  ['analyst', scoutDefinition],
   ['generator', sparkDefinition],
 ]);
 
