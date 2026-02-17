@@ -91,7 +91,7 @@ export async function resolveClient(
     return {
       success: false,
       suggestions: data.slice(0, 5),
-      error: `Mehrere Clients gefunden fuer "${clientNameOrId}". Bitte genauer angeben.`,
+      error: `Mehrere Clients gefunden für "${clientNameOrId}". Bitte genauer angeben.`,
     };
   } catch (err) {
     return {

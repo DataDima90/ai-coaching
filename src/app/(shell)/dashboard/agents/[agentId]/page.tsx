@@ -1,5 +1,4 @@
 import { notFound } from 'next/navigation';
-import { AppShell } from '@/components/app-shell';
 import { AgentDetailView } from '@/components/agents/agent-detail-view';
 import { AGENT_PROFILES } from '@/lib/agents/agent-profiles';
 import type { AgentId } from '@/types/agent';
@@ -17,9 +16,5 @@ export default async function AgentDetailPage({
     notFound();
   }
 
-  return (
-    <AppShell>
-      <AgentDetailView agentId={agentId as AgentId} />
-    </AppShell>
-  );
+  return <AgentDetailView agentId={agentId as AgentId} />;
 }

@@ -8,9 +8,10 @@ import { ChatView } from '@/components/chat-view';
 import { ResultsPanel } from '@/components/results-panel';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { ExtractionResult } from '@/types/insights';
-import { RankedUseCase } from '@/types/pipeline';
+import { UseCase, EvaluatedUseCase, RankedUseCase } from '@/types/pipeline';
 import { StrategicSynthesis } from '@/types/synthesis';
 import { ClientSource } from '@/types/sources';
+import { ClientResearch } from '@/types/research';
 
 interface ChatPanelLayoutProps {
   clientId: string;
@@ -20,9 +21,12 @@ interface ChatPanelLayoutProps {
 
 export function ChatPanelLayout({ clientId, clientName, clientIndustry }: ChatPanelLayoutProps) {
   const [extraction, setExtraction] = useState<ExtractionResult | null>(null);
+  const [useCases, setUseCases] = useState<UseCase[] | null>(null);
+  const [evaluatedUseCases, setEvaluatedUseCases] = useState<EvaluatedUseCase[] | null>(null);
   const [rankedUseCases, setRankedUseCases] = useState<RankedUseCase[] | null>(null);
   const [synthesis, setSynthesis] = useState<StrategicSynthesis | null>(null);
   const [sources, setSources] = useState<ClientSource[]>([]);
+  const [research, setResearch] = useState<ClientResearch | null>(null);
   const [pipelineProgress, setPipelineProgress] = useState<{
     extraction: boolean;
     generation: boolean;
@@ -48,15 +52,18 @@ export function ChatPanelLayout({ clientId, clientName, clientIndustry }: ChatPa
   useEffect(() => {
     async function fetchData() {
       try {
-        const [resultsRes, sourcesRes] = await Promise.all([
+        const [resultsRes, sourcesRes, researchRes] = await Promise.all([
           fetch(`/api/clients/${clientId}/results`),
           fetch(`/api/clients/${clientId}/sources`),
+          fetch(`/api/clients/${clientId}/research`),
         ]);
 
         if (resultsRes.ok) {
           const data = await resultsRes.json();
           if (data.results) {
             if (data.results.extraction) setExtraction(data.results.extraction);
+            if (data.results.use_cases) setUseCases(data.results.use_cases);
+            if (data.results.evaluated_use_cases) setEvaluatedUseCases(data.results.evaluated_use_cases);
             if (data.results.ranking) {
               setRankedUseCases(data.results.ranking.rankedUseCases);
             }
@@ -74,6 +81,11 @@ export function ChatPanelLayout({ clientId, clientName, clientIndustry }: ChatPa
         if (sourcesRes.ok) {
           const data = await sourcesRes.json();
           if (data.sources) setSources(data.sources);
+        }
+
+        if (researchRes.ok) {
+          const data = await researchRes.json();
+          if (data.research) setResearch(data.research);
         }
       } catch {
         // Silently fail -- panel shows empty states
@@ -136,10 +148,13 @@ export function ChatPanelLayout({ clientId, clientName, clientIndustry }: ChatPa
             clientName={clientName}
             clientIndustry={clientIndustry}
             extraction={extraction}
+            useCases={useCases}
+            evaluatedUseCases={evaluatedUseCases}
             rankedUseCases={rankedUseCases}
             synthesis={synthesis}
             sources={sources}
             onSourcesChange={refreshSources}
+            research={research}
             pipelineProgress={pipelineProgress}
           />
         </div>

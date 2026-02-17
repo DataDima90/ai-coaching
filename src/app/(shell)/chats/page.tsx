@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { ChatSessionWithClient } from '@/types/chat';
-import { AppShell } from '@/components/app-shell';
 
 // Date grouping helpers
 type DateGroup = 'today' | 'yesterday' | 'this_week' | 'last_week' | 'this_month' | 'older';
@@ -148,7 +147,6 @@ export default function ChatsPage() {
   const dateGroupOrder: DateGroup[] = ['today', 'yesterday', 'this_week', 'last_week', 'this_month', 'older'];
 
   return (
-    <AppShell>
       <div className="h-full overflow-auto">
         <div className="max-w-4xl mx-auto px-6 py-8">
           {/* Header */}
@@ -286,6 +284,5 @@ export default function ChatsPage() {
           )}
         </div>
       </div>
-    </AppShell>
   );
 }

@@ -57,6 +57,9 @@ interface AppShellContextType {
   loadSessions: () => Promise<void>;
   shouldCreateNewSession: () => boolean;
   onSessionActivity: () => void;
+  // Client data invalidation (triggers refetch in Dashboard when agents mutate data)
+  clientDataVersion: number;
+  invalidateClientData: () => void;
   // Chat message injection (for inline inputs outside ChatView)
   injectChatMessage: (content: string) => void;
   registerChatHandler: (handler: ((content: string) => void) | null) => void;
@@ -89,6 +92,12 @@ export function AppShell({ children }: AppShellProps) {
   const [isSessionsOpen, setIsSessionsOpen] = useState(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [currentBerater, setCurrentBerater] = useState<BeraterInfo | null>(null);
+
+  // Client data invalidation — increment to trigger refetch in Dashboard
+  const [clientDataVersion, setClientDataVersion] = useState(0);
+  const invalidateClientData = useCallback(() => {
+    setClientDataVersion((v) => v + 1);
+  }, []);
 
   // Session state
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
@@ -150,7 +159,7 @@ export function AppShell({ children }: AppShellProps) {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     const tab = params.get('tab');
-    const validTabs: PanelTab[] = ['uebersicht', 'erkenntnisse', 'anwendungsfaelle', 'loesungen', 'roadmap', 'artefakte', 'quellen'];
+    const validTabs: PanelTab[] = ['übersicht', 'profil', 'ausgangslage', 'handlungsfelder', 'roadmap', 'daten', 'artefakte'];
     if (tab && validTabs.includes(tab as PanelTab)) {
       baseDispatchPanelEvent({ type: 'navigate_tab', tab: tab as PanelTab });
     }
@@ -383,6 +392,9 @@ export function AppShell({ children }: AppShellProps) {
         dispatchPanelEvent,
         // Hydration state
         hydrated,
+        // Client data invalidation
+        clientDataVersion,
+        invalidateClientData,
         // Session management
         currentSessionId,
         currentSession,
@@ -399,20 +411,20 @@ export function AppShell({ children }: AppShellProps) {
     >
       <div className="flex flex-col h-screen bg-background">
         {/* ─── Header ─────────────────────────────────────── */}
-        <header className="h-11 bg-background shrink-0 z-30">
-          <div className="h-full px-3 flex items-center">
+        <header className="h-14 bg-background shrink-0 z-30">
+          <div className="h-full px-4 flex items-center">
             {/* Left section: Logo + Chat Controls */}
             <div className="flex items-center gap-2">
               {/* Logo */}
-              <Link href="/dashboard" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
-                <div className="w-7 h-7 rounded-md bg-gradient-to-br from-primary to-primary/70 flex items-center justify-center shadow-sm shadow-primary/20">
-                  <Sparkles className="w-3.5 h-3.5 text-primary-foreground" />
+              <Link href="/dashboard" className="flex items-center gap-2.5 hover:opacity-80 transition-opacity">
+                <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-primary to-primary/70 flex items-center justify-center shadow-sm shadow-primary/20">
+                  <Sparkles className="w-4 h-4 text-primary-foreground" />
                 </div>
-                <span className="text-xs font-semibold hidden sm:block">AI Consultant</span>
+                <span className="text-sm font-semibold hidden sm:block">AI Consultant</span>
               </Link>
 
               {/* Divider */}
-              <div className="w-px h-5 bg-border mx-1.5" />
+              <div className="w-px h-6 bg-border mx-2" />
 
               {/* Sessions Dropdown */}
               <div className="relative">
@@ -426,7 +438,7 @@ export function AppShell({ children }: AppShellProps) {
                   }}
                   title="Chat-Historie"
                 >
-                  <History size={16} />
+                  <History size={18} />
                 </Button>
 
                 {/* Sessions Dropdown Content */}
@@ -504,7 +516,7 @@ export function AppShell({ children }: AppShellProps) {
                 onClick={handleNewChat}
                 title="Chat neustarten"
               >
-                <RotateCcw size={16} />
+                <RotateCcw size={18} />
               </Button>
 
               {/* Chat Collapse Toggle (near chat) */}
@@ -515,15 +527,15 @@ export function AppShell({ children }: AppShellProps) {
                 className="text-muted-foreground hover:text-foreground"
                 title={isChatCollapsed ? 'Chat einblenden' : 'Chat ausblenden'}
               >
-                {isChatCollapsed ? <PanelLeft size={18} /> : <PanelLeftClose size={18} />}
+                {isChatCollapsed ? <PanelLeft size={20} /> : <PanelLeftClose size={20} />}
               </Button>
             </div>
 
             {/* Center: Client Name (if on client page) */}
             {isClientPage && currentClientName && (
-              <div className="flex items-center gap-2 text-sm ml-4">
+              <div className="flex items-center gap-2 ml-4">
                 <span className="text-muted-foreground">/</span>
-                <span className="font-medium">{currentClientName}</span>
+                <span className="text-sm font-medium">{currentClientName}</span>
               </div>
             )}
 
@@ -531,7 +543,7 @@ export function AppShell({ children }: AppShellProps) {
             <div className="flex-1" />
 
             {/* Right side: Theme + User Menu */}
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1.5">
               <ThemeToggle />
 
               {/* User Menu */}
@@ -545,8 +557,8 @@ export function AppShell({ children }: AppShellProps) {
                     setIsUserMenuOpen(!isUserMenuOpen);
                   }}
                 >
-                  <div className="w-6 h-6 rounded-full bg-primary/10 flex items-center justify-center">
-                    <User size={12} className="text-primary" />
+                  <div className="w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center">
+                    <User size={14} className="text-primary" />
                   </div>
                   {currentBerater && (
                     <>

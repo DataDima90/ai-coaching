@@ -13,7 +13,7 @@ export async function DELETE(
   } catch (error) {
     console.error('Failed to delete source:', error);
     return Response.json(
-      { error: error instanceof Error ? error.message : 'Quelle konnte nicht geloescht werden' },
+      { error: error instanceof Error ? error.message : 'Quelle konnte nicht gelöscht werden' },
       { status: 500 }
     );
   }

@@ -15,7 +15,6 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { ClientWithBerater, MILESTONE_LABELS, MilestoneStep } from '@/types/client';
-import { AppShell } from '@/components/app-shell';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import {
@@ -27,6 +26,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
+import { useAppShell } from '@/components/app-shell';
 
 type FilterType = 'alle' | 'aktiv' | 'abgeschlossen';
 type SortField = 'name' | 'industry' | 'contact_name' | 'current_milestone' | 'updated_at';
@@ -54,6 +54,7 @@ function ProjectsContent() {
   const [sortDir, setSortDir] = useState<SortDir>('desc');
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { clientDataVersion } = useAppShell();
 
   const activeFilter = (searchParams.get('filter') as FilterType) || 'alle';
 
@@ -71,7 +72,7 @@ function ProjectsContent() {
       }
     }
     loadClients();
-  }, []);
+  }, [clientDataVersion]);
 
   const filteredClients = useMemo(() => {
     let result = clients;
@@ -386,17 +387,15 @@ function ProjectsContent() {
 
 export default function ProjectsPage() {
   return (
-    <AppShell>
-      <Suspense fallback={
-        <div className="h-full flex items-center justify-center">
-          <div className="flex flex-col items-center gap-4">
-            <div className="w-10 h-10 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-            <p className="text-muted-foreground text-sm">Wird geladen...</p>
-          </div>
+    <Suspense fallback={
+      <div className="h-full flex items-center justify-center">
+        <div className="flex flex-col items-center gap-4">
+          <div className="w-10 h-10 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+          <p className="text-muted-foreground text-sm">Wird geladen...</p>
         </div>
-      }>
-        <ProjectsContent />
-      </Suspense>
-    </AppShell>
+      </div>
+    }>
+      <ProjectsContent />
+    </Suspense>
   );
 }

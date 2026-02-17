@@ -19,6 +19,7 @@ interface ActivityLogProps {
 // Agent badge color mapping
 const agentColors: Record<AgentId, string> = {
   coordinator: 'bg-purple-500 hover:bg-purple-600',
+  researcher: 'bg-cyan-500 hover:bg-cyan-600',
   extractor: 'bg-blue-500 hover:bg-blue-600',
   generator: 'bg-green-500 hover:bg-green-600',
   evaluator: 'bg-amber-500 hover:bg-amber-600',

@@ -27,7 +27,7 @@ const TOOL_GROUPS = [
     description: 'Quellen-Verwaltung',
     tools: [
       { name: 'save_source', label: 'Quelle speichern', agent: 'ORION' },
-      { name: 'delete_source', label: 'Quelle loeschen', agent: 'ORION' },
+      { name: 'delete_source', label: 'Quelle löschen', agent: 'ORION' },
     ],
   },
   {
@@ -158,7 +158,7 @@ export function AgentTeamOverview() {
             Mein Agent-Team
           </h1>
           <p className="text-muted-foreground mt-1">
-            Dein KI-Team analysiert Transkripte und generiert Use Cases. 6 spezialisierte Agents arbeiten fuer dich.
+            Dein KI-Team analysiert Transkripte und generiert Use Cases. 6 spezialisierte Agents arbeiten für dich.
           </p>
         </div>
 
@@ -215,7 +215,7 @@ export function AgentTeamOverview() {
                       <span>Autonom</span>
                       <span className="mx-1 text-border">/</span>
                       <Shield size={12} />
-                      <span>Bestaetigung</span>
+                      <span>Bestätigung</span>
                     </div>
                   </div>
 
@@ -237,7 +237,7 @@ export function AgentTeamOverview() {
                             'text-xs transition-colors',
                             requiresConfirmation ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'
                           )}>
-                            {requiresConfirmation ? 'Bestaetigung' : 'Autonom'}
+                            {requiresConfirmation ? 'Bestätigung' : 'Autonom'}
                           </span>
                           <Switch
                             checked={requiresConfirmation}
@@ -254,7 +254,7 @@ export function AgentTeamOverview() {
             </div>
 
             <p className="text-xs text-muted-foreground/60 mt-2 px-1">
-              Bei &quot;Bestaetigung&quot; fragt der Agent im Chat nach deiner Erlaubnis, bevor er die Aktion ausfuehrt.
+              Bei &quot;Bestätigung&quot; fragt der Agent im Chat nach deiner Erlaubnis, bevor er die Aktion ausführt.
             </p>
           </div>
         )}
@@ -264,7 +264,7 @@ export function AgentTeamOverview() {
           <div className="opacity-0 animate-fade-up stagger-5">
             <div className="flex items-center gap-3 mb-4">
               <h2 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">
-                Letzte Aktivitaeten
+                Letzte Aktivitäten
               </h2>
               <div className="flex-1 h-px bg-border/50" />
             </div>
@@ -311,7 +311,7 @@ export function AgentTeamOverview() {
           <div className="opacity-0 animate-fade-up stagger-5">
             <div className="glass-card rounded-2xl border border-dashed border-border p-8 text-center">
               <p className="text-muted-foreground">
-                Noch keine Aktivitaeten. Starte dein erstes Projekt!
+                Noch keine Aktivitäten. Starte dein erstes Projekt!
               </p>
             </div>
           </div>

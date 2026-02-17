@@ -1,12 +1,12 @@
-// Panel tabs matching ResultsPanel sections
+// Panel tabs matching ResultsPanel sections (v3 Information Architecture)
 export type PanelTab =
-  | 'uebersicht'
-  | 'erkenntnisse'
-  | 'anwendungsfaelle'
-  | 'loesungen'
+  | 'übersicht'
+  | 'profil'
+  | 'ausgangslage'
+  | 'handlungsfelder'
   | 'roadmap'
-  | 'artefakte'
-  | 'quellen';
+  | 'daten'
+  | 'artefakte';
 
 // Item types that can be highlighted
 export type HighlightableItemType =
@@ -33,7 +33,7 @@ export interface PanelState {
 
 // Initial panel state
 export const INITIAL_PANEL_STATE: PanelState = {
-  activeTab: 'uebersicht',
+  activeTab: 'übersicht',
   highlightedItem: null,
 };
 
@@ -47,7 +47,7 @@ export function panelReducer(state: PanelState, event: PanelControlEvent): Panel
     case 'clear_highlight':
       return { ...state, highlightedItem: null };
     case 'show_overview':
-      return { ...state, activeTab: 'uebersicht', highlightedItem: null };
+      return { ...state, activeTab: 'übersicht', highlightedItem: null };
     case 'switch_client':
       // Client switch is handled by AppShell, reset panel state
       return INITIAL_PANEL_STATE;
@@ -58,11 +58,11 @@ export function panelReducer(state: PanelState, event: PanelControlEvent): Panel
 
 // Map tab names to German labels for the agent
 export const TAB_LABELS: Record<PanelTab, string> = {
-  uebersicht: 'Uebersicht',
-  erkenntnisse: 'Erkenntnisse',
-  anwendungsfaelle: 'Use Cases / Anwendungsfaelle',
-  loesungen: 'Loesungen',
+  übersicht: 'Übersicht',
+  profil: 'Profil',
+  ausgangslage: 'Ausgangslage',
+  handlungsfelder: 'Handlungsfelder',
   roadmap: 'Roadmap',
+  daten: 'Daten',
   artefakte: 'Artefakte',
-  quellen: 'Quellen',
 };

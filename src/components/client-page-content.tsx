@@ -4,9 +4,11 @@ import { useState, useEffect, useCallback } from 'react';
 import { useAppShell } from '@/components/app-shell';
 import { ResultsPanel } from '@/components/results-panel';
 import { ExtractionResult } from '@/types/insights';
-import { RankedUseCase } from '@/types/pipeline';
+import { UseCase, EvaluatedUseCase, RankedUseCase } from '@/types/pipeline';
 import { StrategicSynthesis } from '@/types/synthesis';
 import { ClientSource } from '@/types/sources';
+import { DimensionAnswer } from '@/types/dimensions';
+import type { ClientResearch } from '@/types/research';
 import type { PanelTab } from '@/types/panel-control';
 
 interface ClientPageContentProps {
@@ -19,9 +21,13 @@ interface ClientPageContentProps {
 export function ClientPageContent({ clientId, clientName, clientIndustry, initialTab }: ClientPageContentProps) {
   const { setClientContext, dispatchPanelEvent } = useAppShell();
   const [extraction, setExtraction] = useState<ExtractionResult | null>(null);
+  const [useCases, setUseCases] = useState<UseCase[] | null>(null);
+  const [evaluatedUseCases, setEvaluatedUseCases] = useState<EvaluatedUseCase[] | null>(null);
   const [rankedUseCases, setRankedUseCases] = useState<RankedUseCase[] | null>(null);
   const [synthesis, setSynthesis] = useState<StrategicSynthesis | null>(null);
   const [sources, setSources] = useState<ClientSource[]>([]);
+  const [research, setResearch] = useState<ClientResearch | null>(null);
+  const [dimensionAnswers, setDimensionAnswers] = useState<DimensionAnswer[]>([]);
   const [pipelineProgress, setPipelineProgress] = useState<{
     extraction: boolean;
     generation: boolean;
@@ -42,6 +48,19 @@ export function ClientPageContent({ clientId, clientName, clientIndustry, initia
     }
   }, [initialTab, dispatchPanelEvent]);
 
+  // Immediate refetch for dimensions (called after inline edit)
+  const refreshDimensions = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/clients/${clientId}/dimensions`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.answers) setDimensionAnswers(data.answers);
+      }
+    } catch {
+      // Silently fail
+    }
+  }, [clientId]);
+
   // Immediate refetch for sources (called after upload/delete)
   const refreshSources = useCallback(async () => {
     try {
@@ -59,15 +78,19 @@ export function ClientPageContent({ clientId, clientName, clientIndustry, initia
   useEffect(() => {
     async function fetchData() {
       try {
-        const [resultsRes, sourcesRes] = await Promise.all([
+        const [resultsRes, sourcesRes, dimensionsRes, researchRes] = await Promise.all([
           fetch(`/api/clients/${clientId}/results`),
           fetch(`/api/clients/${clientId}/sources`),
+          fetch(`/api/clients/${clientId}/dimensions`),
+          fetch(`/api/clients/${clientId}/research`),
         ]);
 
         if (resultsRes.ok) {
           const data = await resultsRes.json();
           if (data.results) {
             if (data.results.extraction) setExtraction(data.results.extraction);
+            if (data.results.use_cases) setUseCases(data.results.use_cases);
+            if (data.results.evaluated_use_cases) setEvaluatedUseCases(data.results.evaluated_use_cases);
             if (data.results.ranking) {
               setRankedUseCases(data.results.ranking.rankedUseCases);
             }
@@ -86,6 +109,16 @@ export function ClientPageContent({ clientId, clientName, clientIndustry, initia
           const data = await sourcesRes.json();
           if (data.sources) setSources(data.sources);
         }
+
+        if (dimensionsRes.ok) {
+          const data = await dimensionsRes.json();
+          if (data.answers) setDimensionAnswers(data.answers);
+        }
+
+        if (researchRes.ok) {
+          const data = await researchRes.json();
+          if (data.research) setResearch(data.research);
+        }
       } catch {
         // Silently fail -- panel shows empty states
       }
@@ -102,10 +135,15 @@ export function ClientPageContent({ clientId, clientName, clientIndustry, initia
       clientName={clientName}
       clientIndustry={clientIndustry}
       extraction={extraction}
+      useCases={useCases}
+      evaluatedUseCases={evaluatedUseCases}
       rankedUseCases={rankedUseCases}
       synthesis={synthesis}
       sources={sources}
+      research={research}
       onSourcesChange={refreshSources}
+      dimensionAnswers={dimensionAnswers}
+      onDimensionsChange={refreshDimensions}
       pipelineProgress={pipelineProgress}
     />
   );

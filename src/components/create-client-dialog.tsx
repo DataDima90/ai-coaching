@@ -48,10 +48,6 @@ export function CreateClientDialog({
       setError('Unternehmensname ist erforderlich');
       return;
     }
-    if (!trimmedIndustry) {
-      setError('Branche ist erforderlich');
-      return;
-    }
     if (!trimmedContactName) {
       setError('Ansprechpartner Name ist erforderlich');
       return;
@@ -73,7 +69,7 @@ export function CreateClientDialog({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: trimmedName,
-          industry: trimmedIndustry,
+          ...(trimmedIndustry && { industry: trimmedIndustry }),
           primaryContact: {
             name: trimmedContactName,
             role: trimmedContactRole,
@@ -145,14 +141,13 @@ export function CreateClientDialog({
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="industry">Branche *</Label>
+                <Label htmlFor="industry">Branche</Label>
                 <Input
                   id="industry"
                   placeholder="z.B. Fertigung, Gesundheit, Finanzen"
                   value={industry}
                   onChange={(e) => setIndustry(e.target.value)}
                   disabled={submitting}
-                  required
                 />
               </div>
             </div>

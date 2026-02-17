@@ -28,6 +28,7 @@ export function ChatView({ clientId, clientName, hideHeader }: ChatViewProps) {
   // Get session and panel context from AppShell
   const {
     dispatchPanelEvent,
+    invalidateClientData,
     hydrated,
     currentSessionId,
     currentSession,
@@ -110,13 +111,12 @@ export function ChatView({ clientId, clientName, hideHeader }: ChatViewProps) {
     }
   }, [messages, status]);
 
-  // Extract and dispatch panel control events from tool results
+  // Extract and dispatch panel control + client data events from tool results
   useEffect(() => {
     for (const message of messages) {
       if (message.role !== 'assistant' || !message.parts) continue;
 
       for (const part of message.parts) {
-        // Tool parts have type like "tool-query_pain_points", "tool-control_panel", etc.
         if (!part.type.startsWith('tool-')) continue;
 
         const toolPart = part as {
@@ -126,23 +126,30 @@ export function ChatView({ clientId, clientName, hideHeader }: ChatViewProps) {
           output?: Record<string, unknown>;
         };
 
-        // Only process completed tool calls (state: "output-available")
         if (toolPart.state !== 'output-available') continue;
 
         const output = toolPart.output;
-        if (!output?.panelControl) continue;
+        if (!output?.panelControl && !output?.clientDataChanged) continue;
 
         // Skip if already processed
         if (processedToolCallsRef.current.has(toolPart.toolCallId)) continue;
         processedToolCallsRef.current.add(toolPart.toolCallId);
 
-        // Dispatch the panel control event
-        const event = output.panelControl as PanelControlEvent;
-        console.log('[ChatView] Dispatching panel event:', event);
-        dispatchPanelEvent(event);
+        // Dispatch panel control event
+        if (output.panelControl) {
+          const event = output.panelControl as PanelControlEvent;
+          console.log('[ChatView] Dispatching panel event:', event);
+          dispatchPanelEvent(event);
+        }
+
+        // Invalidate client data so Dashboard/other views refetch
+        if (output.clientDataChanged) {
+          console.log('[ChatView] Client data changed, invalidating');
+          invalidateClientData();
+        }
       }
     }
-  }, [messages, dispatchPanelEvent]);
+  }, [messages, dispatchPanelEvent, invalidateClientData]);
 
   // Set session title from first user message
   const updateSessionTitle = useCallback(async (sessionId: string, content: string) => {
@@ -220,7 +227,7 @@ export function ChatView({ clientId, clientName, hideHeader }: ChatViewProps) {
     ? error.message.includes('credit balance')
       ? 'Anthropic API Credits aufgebraucht. Bitte unter console.anthropic.com aufladen.'
       : error.message.includes('API key')
-        ? 'Anthropic API Key fehlt oder ist ungueltig. Bitte .env.local pruefen.'
+        ? 'Anthropic API Key fehlt oder ist ungültig. Bitte .env.local prüfen.'
         // Ignore abort errors during navigation
         : error.message.includes('aborted') || error.message.includes('abort')
           ? null

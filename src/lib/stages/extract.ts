@@ -87,8 +87,9 @@ export async function runExtraction(transcript: string): Promise<ExtractionResul
 
   const parsed = ExtractionResultSchema.safeParse(block.input);
   if (!parsed.success) {
+    const issues = parsed.error.issues.slice(0, 3).map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
     console.error('Extraction validation error:', parsed.error);
-    throw new Error('Extraction validation failed');
+    throw new Error(`Extraction validation failed: ${issues}`);
   }
 
   return parsed.data;

@@ -69,9 +69,9 @@ export async function POST(request: Request) {
       stopWhen: stepCountIs(3), // Allow tool calls and follow-up responses (up to 3 steps)
       tools: {
         get_projects_overview: {
-          description: 'Gibt den aktuellen Status aller Kundenprojekte zurueck. Nutze dieses Tool um dem Berater einen Ueberblick zu geben.',
+          description: 'Gibt den aktuellen Status aller Kundenprojekte zurück. Nutze dieses Tool um dem Berater einen Überblick zu geben.',
           inputSchema: z.object({
-            reason: z.string().optional().describe('Warum wird der Ueberblick angefragt'),
+            reason: z.string().optional().describe('Warum wird der Überblick angefragt'),
           }),
           execute: async () => {
             // Reload fresh data

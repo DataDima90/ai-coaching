@@ -13,18 +13,18 @@ export function ThemeToggle() {
   useEffect(() => setMounted(true), []);
 
   if (!mounted) {
-    return <Button variant="ghost" size="icon" className="h-8 w-8" disabled />;
+    return <Button variant="ghost" size="icon" className="h-9 w-9" disabled />;
   }
 
   return (
     <Button
       variant="ghost"
       size="icon"
-      className="h-8 w-8"
+      className="h-9 w-9"
       onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
       title={resolvedTheme === 'dark' ? 'Light Mode' : 'Dark Mode'}
     >
-      {resolvedTheme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+      {resolvedTheme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
     </Button>
   );
 }

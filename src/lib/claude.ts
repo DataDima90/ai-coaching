@@ -31,10 +31,12 @@ export const MAX_TOKENS = 4096;
 
 // Stage-specific token limits for Phase 2 pipeline
 export const STAGE_MAX_TOKENS = {
+  research: 16384,    // VEGA: Company research across 7 dimensions (web search + structuring)
   extraction: 16384,  // Long transcripts produce many pain points/processes
   generation: 16384,  // 8-15 use cases with detailed fields
   evaluation: 16384,  // Detailed scores + rationale for each use case
   ranking: 16384,     // Composite scores and rationale for all use cases
+  evaluateAndRank: 20480, // Combined PRISM stage (evaluate + rank in one call)
   synthesis: 16384,   // Strategic themes with executive summaries and connection matrix
 } as const;
 

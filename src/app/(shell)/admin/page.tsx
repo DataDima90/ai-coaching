@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { AppShell } from '@/components/app-shell';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -121,7 +120,7 @@ export default function AdminPage() {
   const inactiveCount = beraters.filter(b => !b.is_active).length;
 
   return (
-    <AppShell>
+    <>
       <div className="h-full overflow-y-auto elegant-scrollbar">
         <div className="max-w-4xl mx-auto px-6 lg:px-8 py-8">
           {/* Header */}
@@ -286,6 +285,6 @@ export default function AdminPage() {
         onOpenChange={(open) => !open && setBeraterToDelete(null)}
         onSuccess={handleDeleteSuccess}
       />
-    </AppShell>
+    </>
   );
 }

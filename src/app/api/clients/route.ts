@@ -26,8 +26,8 @@ export async function POST(request: NextRequest) {
     if (!name || typeof name !== 'string' || name.trim().length === 0 || name.trim().length > 100) {
       return NextResponse.json({ error: 'Name ist erforderlich (1-100 Zeichen)' }, { status: 400 });
     }
-    if (!industry || typeof industry !== 'string' || industry.trim().length === 0 || industry.trim().length > 100) {
-      return NextResponse.json({ error: 'Branche ist erforderlich (1-100 Zeichen)' }, { status: 400 });
+    if (industry && (typeof industry !== 'string' || industry.trim().length > 100)) {
+      return NextResponse.json({ error: 'Branche darf maximal 100 Zeichen lang sein' }, { status: 400 });
     }
 
     // Validate primary contact if provided
@@ -54,7 +54,7 @@ export async function POST(request: NextRequest) {
     const client = await createDbClient(
       {
         name: name.trim(),
-        industry: industry.trim(),
+        industry: industry?.trim() || '',
         primaryContact: validatedContact,
       },
       user?.id // Automatically assign to current user

@@ -28,7 +28,7 @@ export default async function ClientPage({
   }
 
   // Validate tab parameter
-  const validTabs: PanelTab[] = ['uebersicht', 'erkenntnisse', 'anwendungsfaelle', 'loesungen', 'roadmap', 'artefakte', 'quellen'];
+  const validTabs: PanelTab[] = ['übersicht', 'profil', 'ausgangslage', 'handlungsfelder', 'roadmap', 'daten', 'artefakte'];
   const initialTab = tab && validTabs.includes(tab as PanelTab) ? (tab as PanelTab) : undefined;
 
   return (

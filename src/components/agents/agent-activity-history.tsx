@@ -111,8 +111,8 @@ export function AgentActivityHistory({ agentId, projectBreakdown }: AgentActivit
         <div className="px-5 py-8 text-center">
           <p className="text-sm text-muted-foreground">
             {clientFilter
-              ? 'Keine Aktivitaeten fuer die gewaehlten Filter.'
-              : 'Noch keine Aktivitaeten fuer diesen Agent.'}
+              ? 'Keine Aktivitäten für die gewählten Filter.'
+              : 'Noch keine Aktivitäten für diesen Agent.'}
           </p>
         </div>
       ) : (

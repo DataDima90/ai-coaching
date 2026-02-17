@@ -1,22 +1,86 @@
 'use client';
 
-import { useState } from 'react';
-import { AgentBadge } from '@/components/agent-badge';
+import { useState, useEffect, useRef } from 'react';
+import { AgentBadge, AGENT_THEME_CLASSES } from '@/components/agent-badge';
 import { AgentIdentity } from '@/types/chat';
-import { FileText, ChevronDown, ChevronUp, Loader2, Check, AlertCircle } from 'lucide-react';
+import { AgentId } from '@/types/agent';
+import { FileText, ChevronDown, ChevronUp, Loader2, Check, AlertCircle, Clock, Timer } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import ReactMarkdown from 'react-markdown';
 
-const TRANSCRIPT_THRESHOLD = 500; // chars — show as collapsible card
+const TRANSCRIPT_THRESHOLD = 500;
 const PREVIEW_LINES = 4;
 
-// Tool name to German display label
-const TOOL_LABELS: Record<string, string> = {
-  extract_insights: 'Extrahiere Insights aus Transkript',
-  generate_use_cases: 'Generiere AI Use Cases',
-  evaluate_use_cases: 'Bewerte Use Cases',
-  rank_use_cases: 'Ranke Use Cases',
-  synthesize_insights: 'Erstelle strategische Synthese',
-  control_panel: 'Steuere Panel',
+// Tool name to German display label, agent, sub-steps, and description
+const TOOL_META: Record<string, {
+  label: string;
+  verb: string;
+  agent?: AgentId;
+  steps?: string[];
+}> = {
+  // Pipeline tools — long-running, show agent + sub-steps
+  extract_insights: {
+    label: 'Insight Extraktion',
+    verb: 'Analysiert Transkript',
+    agent: 'extractor',
+    steps: [
+      'Transkript wird gelesen...',
+      'Pain Points werden identifiziert...',
+      'Prozesse werden analysiert...',
+      'Opportunities werden extrahiert...',
+      'Ergebnisse werden validiert...',
+    ],
+  },
+  generate_use_cases: {
+    label: 'Use Case Generierung',
+    verb: 'Generiert AI Use Cases',
+    agent: 'generator',
+    steps: [
+      'Erkenntnisse werden ausgewertet...',
+      'Use Cases werden entwickelt...',
+      'Beschreibungen werden formuliert...',
+      'Ergebnisse werden strukturiert...',
+    ],
+  },
+  evaluate_use_cases: {
+    label: 'Use Case Bewertung',
+    verb: 'Bewertet Use Cases',
+    agent: 'evaluator',
+    steps: [
+      'Feasibility wird geprueft...',
+      'Business Impact wird bewertet...',
+      'Komplexitaet wird eingeschaetzt...',
+      'Scores werden berechnet...',
+    ],
+  },
+  rank_use_cases: {
+    label: 'Ranking',
+    verb: 'Erstellt Ranking',
+    agent: 'ranker',
+    steps: [
+      'Bewertungen werden verglichen...',
+      'Composite Scores werden berechnet...',
+      'Top 5 werden identifiziert...',
+    ],
+  },
+  synthesize_insights: {
+    label: 'Synthese',
+    verb: 'Erstellt strategische Synthese',
+    agent: 'synthesizer',
+    steps: [
+      'Themen werden identifiziert...',
+      'Verbindungen werden analysiert...',
+      'Synthese wird erstellt...',
+    ],
+  },
+  // Query tools — fast, no agent/sub-steps needed
+  query_client_status: { label: 'Status-Abfrage', verb: 'Ruft Client-Status ab' },
+  query_pain_points: { label: 'Pain Points', verb: 'Ruft Pain Points ab' },
+  query_processes: { label: 'Prozesse', verb: 'Ruft Prozesse ab' },
+  query_opportunities: { label: 'Opportunities', verb: 'Ruft Opportunities ab' },
+  query_use_cases: { label: 'Use Cases', verb: 'Ruft Use Cases ab' },
+  get_dashboard_overview: { label: 'Dashboard', verb: 'Lädt Übersicht' },
+  control_panel: { label: 'Panel', verb: 'Steuert Panel' },
 };
 
 interface ChatMessageProps {
@@ -48,27 +112,36 @@ function TranscriptCard({ content, name }: { content: string; name?: string }) {
   const preview = lines.slice(0, PREVIEW_LINES).join('\n');
 
   return (
-    <div className="bg-muted/50 border border-border rounded-xl overflow-hidden">
+    <div className="glass-card border border-border rounded-xl overflow-hidden">
       <div
-        className="flex items-center gap-2 px-3 py-2 cursor-pointer hover:bg-muted/80 transition-colors"
+        className="flex items-center gap-2.5 px-3.5 py-2.5 cursor-pointer hover:bg-muted/40 transition-colors"
         onClick={() => setIsExpanded(!isExpanded)}
       >
-        <FileText size={14} className="text-primary shrink-0" />
-        <span className="text-sm font-medium flex-1 truncate">
-          {name || `Transkript (${lineCount} Zeilen)`}
-        </span>
-        {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+        <div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+          <FileText size={13} className="text-primary" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <span className="text-sm font-medium truncate block">
+            {name || 'Transkript'}
+          </span>
+          <span className="text-[10px] text-muted-foreground">
+            {lineCount} Zeilen
+          </span>
+        </div>
+        <div className="text-muted-foreground">
+          {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+        </div>
       </div>
-      <div className="px-3 pb-2">
+      <div className="border-t border-border/50 px-3.5 py-2.5">
         {isExpanded ? (
-          <pre className="text-xs text-muted-foreground whitespace-pre-wrap font-mono max-h-96 overflow-y-auto">
+          <pre className="text-xs text-muted-foreground whitespace-pre-wrap font-mono max-h-96 overflow-y-auto elegant-scrollbar">
             {content}
           </pre>
         ) : (
           <pre className="text-xs text-muted-foreground whitespace-pre-wrap font-mono">
             {preview}
             {lineCount > PREVIEW_LINES && (
-              <span className="text-primary/70">{'\n'}... {lineCount - PREVIEW_LINES} weitere Zeilen</span>
+              <span className="text-primary/60">{'\n'}... {lineCount - PREVIEW_LINES} weitere Zeilen</span>
             )}
           </pre>
         )}
@@ -77,13 +150,54 @@ function TranscriptCard({ content, name }: { content: string; name?: string }) {
   );
 }
 
-// Tool invocation status — minimal inline indicator
+// Elapsed time hook for running tools
+function useElapsedTime(isRunning: boolean) {
+  const startRef = useRef<number>(Date.now());
+  const [elapsed, setElapsed] = useState(0);
+  const finalRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (isRunning) {
+      startRef.current = Date.now();
+      const interval = setInterval(() => {
+        setElapsed(Math.floor((Date.now() - startRef.current) / 1000));
+      }, 1000);
+      return () => clearInterval(interval);
+    } else if (elapsed > 0) {
+      finalRef.current = elapsed;
+    }
+  }, [isRunning]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return isRunning ? elapsed : finalRef.current;
+}
+
+function formatDuration(seconds: number): string {
+  if (seconds < 60) return `${seconds}s`;
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+// Rotating sub-step text for long-running pipeline tools
+function useRotatingStep(steps: string[] | undefined, isRunning: boolean, elapsed: number) {
+  if (!steps || !isRunning || steps.length === 0) return null;
+  // Rotate every 8 seconds through the steps
+  const index = Math.min(Math.floor(elapsed / 8), steps.length - 1);
+  return steps[index];
+}
+
+// Tool invocation — rich status card with timer, agent, and sub-steps
+// Vercel AI SDK v6 states: input-streaming → input-available → output-available | output-error | output-denied
 function ToolStatusCard({ toolName, state, result }: { toolName: string; state: string; result?: unknown }) {
-  const label = TOOL_LABELS[toolName] || toolName;
-  const isRunning = state === 'call' || state === 'partial-call';
-  const isDone = state === 'result';
+  const meta = TOOL_META[toolName] || { label: toolName, verb: toolName };
+  const isRunning = state === 'input-streaming' || state === 'input-available';
+  const isDone = state === 'output-available';
   const r = result as Record<string, unknown> | undefined;
-  const isFailed = isDone && r && r.success === false;
+  const isFailed = state === 'output-error' || state === 'output-denied' || (isDone && r && r.success === false);
+  const isPipelineTool = !!meta.agent;
+
+  const elapsed = useElapsedTime(isRunning);
+  const currentStep = useRotatingStep(meta.steps, isRunning, elapsed);
 
   // Build result summary text
   let summary = '';
@@ -99,31 +213,148 @@ function ToolStatusCard({ toolName, state, result }: { toolName: string; state: 
     }
   }
 
+  // Compact card for query tools (fast, no need for timer/steps)
+  if (!isPipelineTool) {
+    return (
+      <div className={cn(
+        'flex items-center gap-2.5 px-3 py-2 my-1.5 rounded-lg border transition-all duration-300',
+        isRunning && 'bg-primary/[0.04] border-primary/20 dark:bg-primary/[0.06]',
+        isDone && !isFailed && 'bg-green-500/[0.04] border-green-500/20 dark:bg-green-500/[0.06]',
+        isFailed && 'bg-destructive/[0.04] border-destructive/20',
+      )}>
+        <div className={cn(
+          'w-6 h-6 rounded-md flex items-center justify-center shrink-0',
+          isRunning && 'bg-primary/10',
+          isDone && !isFailed && 'bg-green-500/10',
+          isFailed && 'bg-destructive/10',
+        )}>
+          {isRunning && <Loader2 size={12} className="text-primary animate-spin" />}
+          {isDone && !isFailed && <Check size={12} className="text-green-600 dark:text-green-400" />}
+          {isFailed && <AlertCircle size={12} className="text-destructive" />}
+        </div>
+        <div className="flex-1 min-w-0">
+          <span className={cn(
+            'text-xs font-medium',
+            isRunning && 'text-primary',
+            isDone && !isFailed && 'text-green-600 dark:text-green-400',
+            isFailed && 'text-destructive',
+          )}>
+            {meta.label}
+          </span>
+          {isRunning && (
+            <span className="text-[10px] text-muted-foreground ml-1.5">{meta.verb}...</span>
+          )}
+        </div>
+        {summary && (
+          <span className="text-[10px] text-muted-foreground tabular-nums">{summary}</span>
+        )}
+        {isFailed && typeof r?.error === 'string' && (
+          <span className="text-[10px] text-destructive/70 truncate max-w-64">{r.error}</span>
+        )}
+      </div>
+    );
+  }
+
+  // Rich card for pipeline tools (long-running, with agent + timer + sub-steps)
+  const agentClasses = meta.agent ? AGENT_THEME_CLASSES[meta.agent] : null;
+
   return (
-    <div className="flex items-center gap-2 py-1.5 text-sm my-1">
-      {isRunning && <Loader2 size={14} className="text-primary animate-spin shrink-0" />}
-      {isDone && !isFailed && <Check size={14} className="text-green-600 dark:text-green-400 shrink-0" />}
-      {isFailed && <AlertCircle size={14} className="text-destructive shrink-0" />}
-      <span className={`text-sm ${isRunning ? 'text-primary' : isDone && !isFailed ? 'text-green-600 dark:text-green-400' : 'text-destructive'}`}>
-        {label}
-      </span>
-      {summary && (
-        <span className="text-muted-foreground text-xs ml-auto">{summary}</span>
+    <div className={cn(
+      'my-2 rounded-xl border overflow-hidden transition-all duration-300',
+      isRunning && 'border-primary/25 dark:border-primary/20',
+      isDone && !isFailed && 'border-green-500/25 dark:border-green-500/20',
+      isFailed && 'border-destructive/25',
+    )}>
+      {/* Progress bar (top) */}
+      {isRunning && (
+        <div className="h-0.5 bg-muted overflow-hidden">
+          <div className="h-full bg-primary/60 animate-progress-indeterminate" />
+        </div>
       )}
-      {isFailed && typeof r?.error === 'string' && (
-        <span className="text-muted-foreground ml-auto text-xs truncate max-w-48">
-          {r.error}
-        </span>
-      )}
+
+      {/* Main content */}
+      <div className={cn(
+        'px-3.5 py-2.5',
+        isRunning && 'bg-primary/[0.03] dark:bg-primary/[0.05]',
+        isDone && !isFailed && 'bg-green-500/[0.03] dark:bg-green-500/[0.05]',
+        isFailed && 'bg-destructive/[0.03]',
+      )}>
+        <div className="flex items-center gap-2.5">
+          {/* Agent avatar (small) */}
+          {meta.agent && (
+            <AgentBadge agent={meta.agent} compact isActive={isRunning} />
+          )}
+
+          {/* Label + status */}
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2">
+              <span className={cn(
+                'text-xs font-semibold',
+                isRunning && (agentClasses?.text || 'text-primary'),
+                isDone && !isFailed && 'text-green-600 dark:text-green-400',
+                isFailed && 'text-destructive',
+              )}>
+                {meta.label}
+              </span>
+              {isDone && !isFailed && <Check size={11} className="text-green-600 dark:text-green-400" />}
+              {isFailed && <AlertCircle size={11} className="text-destructive" />}
+            </div>
+
+            {/* Sub-step or result summary */}
+            {isRunning && currentStep && (
+              <p className="text-[10px] text-muted-foreground mt-0.5 transition-all duration-500">
+                {currentStep}
+              </p>
+            )}
+            {isDone && !isFailed && summary && (
+              <p className="text-[10px] text-muted-foreground mt-0.5">{summary}</p>
+            )}
+            {isFailed && typeof r?.error === 'string' && (
+              <p className="text-[10px] text-destructive/80 mt-0.5 leading-relaxed">{r.error}</p>
+            )}
+          </div>
+
+          {/* Timer */}
+          <div className={cn(
+            'flex items-center gap-1 text-[10px] tabular-nums shrink-0',
+            isRunning && 'text-muted-foreground',
+            isDone && !isFailed && 'text-green-600/60 dark:text-green-400/60',
+            isFailed && 'text-destructive/60',
+          )}>
+            {isRunning ? <Timer size={10} className="animate-pulse" /> : <Clock size={10} />}
+            <span>{formatDuration(elapsed)}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Typing indicator — elegant breathing dots
+function TypingIndicator({ agent }: { agent: AgentId }) {
+  const classes = AGENT_THEME_CLASSES[agent];
+  return (
+    <div className="flex gap-3 chat-msg-enter">
+      <div className="pt-0.5">
+        <AgentBadge agent={agent} compact isActive />
+      </div>
+      <div className="flex flex-col gap-1 pt-0.5">
+        <AgentBadge agent={agent} nameOnly />
+        <div className="flex gap-1.5 items-center">
+          <span className={cn('w-1.5 h-1.5 rounded-full opacity-60 chat-dot-pulse', classes.dot)} style={{ animationDelay: '0ms' }} />
+          <span className={cn('w-1.5 h-1.5 rounded-full opacity-60 chat-dot-pulse', classes.dot)} style={{ animationDelay: '200ms' }} />
+          <span className={cn('w-1.5 h-1.5 rounded-full opacity-60 chat-dot-pulse', classes.dot)} style={{ animationDelay: '400ms' }} />
+        </div>
+      </div>
     </div>
   );
 }
 
 export function ChatMessage({ message, agentIdentity, isStreaming }: ChatMessageProps) {
   const { role, parts } = message;
+  const agent = (agentIdentity || 'coordinator') as AgentId;
 
   // Extract text and tool parts from message
-  // Tool parts have types like "tool-query_pain_points", not "tool-invocation"
   const textContent = parts
     ?.filter((p) => p.type === 'text' && p.text)
     .map((p) => p.text!)
@@ -133,29 +364,25 @@ export function ChatMessage({ message, agentIdentity, isStreaming }: ChatMessage
 
   // Show typing indicator for streaming with no content at all
   if (isStreaming && !textContent.trim() && toolParts.length === 0) {
-    return (
-      <div className="flex flex-col gap-1.5 animate-in fade-in slide-in-from-bottom-2 duration-200">
-        <AgentBadge agent={agentIdentity || 'coordinator'} />
-        <div className="flex gap-1 pl-1">
-          <span className="w-1.5 h-1.5 bg-foreground/40 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-          <span className="w-1.5 h-1.5 bg-foreground/40 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-          <span className="w-1.5 h-1.5 bg-foreground/40 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
-        </div>
-      </div>
-    );
+    return <TypingIndicator agent={agent} />;
   }
 
   // Check if the content is a long transcript (user message only)
   const isTranscript = role === 'user' && textContent.length > TRANSCRIPT_THRESHOLD;
 
+  // ─── User message ───────────────────────────────────────────
   if (role === 'user') {
     return (
-      <div className="flex justify-end animate-in fade-in slide-in-from-bottom-2 duration-200">
+      <div className="flex justify-end chat-msg-enter">
         <div className="max-w-[80%]">
           {isTranscript ? (
             <TranscriptCard content={textContent} name={message.attachmentName} />
           ) : (
-            <div className="bg-primary/10 rounded-2xl px-4 py-2.5 text-sm whitespace-pre-wrap">
+            <div className={cn(
+              'rounded-2xl rounded-br-md px-4 py-2.5 text-sm whitespace-pre-wrap leading-relaxed',
+              'bg-primary/10 dark:bg-primary/[0.08]',
+              'border border-primary/15 dark:border-primary/10',
+            )}>
               {textContent}
             </div>
           )}
@@ -164,85 +391,98 @@ export function ChatMessage({ message, agentIdentity, isStreaming }: ChatMessage
     );
   }
 
-  // Assistant message — clean, no background box
+  // ─── Assistant message ──────────────────────────────────────
+  // Avatar and content side by side. Name, text, and tool cards
+  // all sit in the same content column — perfectly aligned.
   return (
-    <div className="flex flex-col gap-1.5 animate-in fade-in slide-in-from-bottom-2 duration-200">
-      <AgentBadge agent={agentIdentity || 'coordinator'} />
-      <div className="max-w-[90%]">
-        {/* Render parts in order: text and tool invocations interleaved */}
-        {/* Skip step-start parts, only render text and tool-* parts */}
-        {parts?.map((part, i) => {
-          if (part.type === 'text' && part.text?.trim()) {
-            return (
-              <div key={i} className="mb-2">
-                <div className="prose prose-sm dark:prose-invert max-w-none
-                  prose-p:mb-2 prose-p:last:mb-0
-                  prose-headings:mb-2 prose-headings:mt-0
-                  prose-ul:mb-2 prose-ol:mb-2
-                  prose-li:mb-0.5
-                  prose-code:bg-muted prose-code:rounded prose-code:px-1.5 prose-code:py-0.5 prose-code:font-mono prose-code:text-sm
-                  prose-pre:bg-muted prose-pre:rounded-lg prose-pre:p-3
-                  prose-blockquote:border-primary/30
-                ">
-                  <ReactMarkdown
-                    components={{
-                      h1: ({ children }) => <h1 className="text-xl font-bold">{children}</h1>,
-                      h2: ({ children }) => <h2 className="text-lg font-bold">{children}</h2>,
-                      h3: ({ children }) => <h3 className="text-base font-bold">{children}</h3>,
-                      p: ({ children }) => <p>{children}</p>,
-                      ul: ({ children }) => <ul className="list-disc pl-5 space-y-1">{children}</ul>,
-                      ol: ({ children }) => <ol className="list-decimal pl-5 space-y-1">{children}</ol>,
-                      li: ({ children }) => <li>{children}</li>,
-                      code: ({ className, children, ...props }) => {
-                        const isInline = !className;
-                        if (isInline) {
-                          return <code {...props}>{children}</code>;
-                        }
-                        return (
-                          <code className={`block overflow-x-auto ${className}`} {...props}>
-                            {children}
-                          </code>
-                        );
-                      },
-                      pre: ({ children }) => <pre>{children}</pre>,
-                      strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
-                      em: ({ children }) => <em className="italic">{children}</em>,
-                    }}
-                  >
-                    {part.text!}
-                  </ReactMarkdown>
+    <div className="flex gap-3 chat-msg-enter">
+      {/* Avatar column */}
+      <div className="pt-0.5">
+        <AgentBadge agent={agent} compact isActive={isStreaming} />
+      </div>
+
+      {/* Content column — everything on the same vertical line */}
+      <div className="flex-1 min-w-0 max-w-[85%]">
+        {/* Agent name label */}
+        <div className="mb-1">
+          <AgentBadge agent={agent} nameOnly />
+        </div>
+
+        {/* Message body — text directly under name, no extra indent */}
+        <div>
+          {parts?.map((part, i) => {
+            if (part.type === 'text' && part.text?.trim()) {
+              return (
+                <div key={i} className="mb-2">
+                  <div className="prose prose-sm dark:prose-invert max-w-none
+                    prose-p:mb-2 prose-p:last:mb-0
+                    prose-headings:mb-2 prose-headings:mt-3 prose-headings:first:mt-0
+                    prose-ul:mb-2 prose-ol:mb-2
+                    prose-li:mb-0.5
+                    prose-code:bg-muted prose-code:rounded-md prose-code:px-1.5 prose-code:py-0.5 prose-code:font-mono prose-code:text-[0.85em]
+                    prose-pre:bg-muted prose-pre:rounded-xl prose-pre:p-3.5 prose-pre:border prose-pre:border-border/50
+                    prose-blockquote:border-primary/30 prose-blockquote:bg-primary/[0.03] prose-blockquote:rounded-r-lg prose-blockquote:py-0.5
+                    prose-strong:text-foreground
+                    prose-a:text-primary prose-a:no-underline hover:prose-a:underline
+                  ">
+                    <ReactMarkdown
+                      components={{
+                        h1: ({ children }) => <h1 className="text-lg font-bold tracking-tight">{children}</h1>,
+                        h2: ({ children }) => <h2 className="text-base font-bold tracking-tight">{children}</h2>,
+                        h3: ({ children }) => <h3 className="text-sm font-bold">{children}</h3>,
+                        p: ({ children }) => <p className="leading-relaxed">{children}</p>,
+                        ul: ({ children }) => <ul className="list-disc pl-5 space-y-1">{children}</ul>,
+                        ol: ({ children }) => <ol className="list-decimal pl-5 space-y-1">{children}</ol>,
+                        li: ({ children }) => <li className="leading-relaxed">{children}</li>,
+                        code: ({ className, children, ...props }) => {
+                          const isInline = !className;
+                          if (isInline) {
+                            return <code {...props}>{children}</code>;
+                          }
+                          return (
+                            <code className={`block overflow-x-auto ${className}`} {...props}>
+                              {children}
+                            </code>
+                          );
+                        },
+                        pre: ({ children }) => <pre>{children}</pre>,
+                        strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
+                        em: ({ children }) => <em className="italic">{children}</em>,
+                      }}
+                    >
+                      {part.text!}
+                    </ReactMarkdown>
+                  </div>
                 </div>
-              </div>
-            );
-          }
-
-          // Tool parts have types like "tool-query_pain_points", "tool-control_panel", etc.
-          if (part.type.startsWith('tool-')) {
-            // Extract tool name from type (e.g., "tool-query_pain_points" -> "query_pain_points")
-            const toolName = part.type.replace('tool-', '');
-
-            // Hide UI-control tools (they're just navigation, not interesting to show)
-            if (toolName === 'control_panel' || toolName === 'list_clients') {
-              return null;
+              );
             }
 
-            const state = (part as { state?: string }).state || 'call';
-            const output = (part as { output?: unknown }).output;
-            return (
-              <ToolStatusCard key={i} toolName={toolName} state={state} result={output} />
-            );
-          }
+            // Tool parts
+            if (part.type.startsWith('tool-')) {
+              const toolName = part.type.replace('tool-', '');
 
-          // Skip step-start and other unknown parts
-          return null;
-        })}
+              // Hide UI-control tools
+              if (toolName === 'control_panel' || toolName === 'list_clients') {
+                return null;
+              }
 
-        {/* Fallback: if no parts but has content string (persisted messages) */}
-        {(!parts || parts.length === 0) && textContent && (
-          <div className="prose prose-sm dark:prose-invert max-w-none">
-            <ReactMarkdown>{textContent}</ReactMarkdown>
-          </div>
-        )}
+              const state = (part as { state?: string }).state || 'input-available';
+              const output = (part as { output?: unknown }).output;
+              return (
+                <ToolStatusCard key={i} toolName={toolName} state={state} result={output} />
+              );
+            }
+
+            return null;
+          })}
+
+          {/* Fallback: if no parts but has content string (persisted messages) */}
+          {(!parts || parts.length === 0) && textContent && (
+            <div className="prose prose-sm dark:prose-invert max-w-none prose-p:mb-2 prose-p:last:mb-0 prose-p:leading-relaxed">
+              <ReactMarkdown>{textContent}</ReactMarkdown>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

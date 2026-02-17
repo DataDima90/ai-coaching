@@ -18,6 +18,7 @@ import {
   loadUseCases,
   loadUseCasesWithDetails,
 } from './normalized';
+import { saveSynthesis, loadSynthesis } from './normalized/synthesis';
 
 /**
  * Save pipeline results to normalized SQL tables
@@ -111,8 +112,10 @@ export async function savePipelineResults(
     });
   }
 
-  // TODO: synthesis not yet normalized — would need separate table
-  // For now, synthesis is not persisted
+  // Save synthesis
+  if (data.synthesis) {
+    await saveSynthesis(clientId, data.synthesis);
+  }
 
   // Return the current state (load what we just saved)
   const result = await loadPipelineResults(clientId);
@@ -276,7 +279,7 @@ export async function loadPipelineResults(clientId: string): Promise<PipelineRes
     use_cases: useCases.length > 0 ? useCases : null,
     evaluated_use_cases: evaluatedUseCases.length > 0 ? evaluatedUseCases : null,
     ranking,
-    synthesis: null, // Not yet normalized
+    synthesis: await loadSynthesis(clientId),
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
   };

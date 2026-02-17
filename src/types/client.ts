@@ -19,7 +19,7 @@ export type MilestoneStatus = 'done' | 'current' | 'future';
 export interface Client {
   id: string;               // UUID from Supabase
   name: string;             // Company/client name
-  industry: string;         // Industry sector
+  industry: string | null;   // Industry sector (optional)
   current_milestone: MilestoneStep;  // Which step is current
   is_active: boolean;       // For DASH-03: active vs inactive card styling
   assigned_berater_id: string | null; // Assigned consultant

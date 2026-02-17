@@ -185,7 +185,7 @@ export function BeraterTeamOverview() {
         {team.length === 0 && (
           <div className="glass-card rounded-2xl border border-dashed border-border p-8 text-center opacity-0 animate-fade-up stagger-1">
             <p className="text-muted-foreground">
-              Noch keine Berater im Team. Lade Kollegen ueber den Admin-Bereich ein.
+              Noch keine Berater im Team. Lade Kollegen über den Admin-Bereich ein.
             </p>
           </div>
         )}

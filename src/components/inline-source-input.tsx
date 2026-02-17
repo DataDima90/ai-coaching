@@ -132,8 +132,8 @@ export function InlineSourceInput({
     // Build contextualized message for the agent
     const fileName = attachment?.name || sourceTypeLabel;
     const message = attachment
-      ? `Hier ist ein ${sourceTypeLabel} fuer ${clientName}:\n\n---\n${fileName}\n---\n${attachment.content}`
-      : `Hier ist ein ${sourceTypeLabel} fuer ${clientName}:\n\n---\n${sourceTypeLabel}\n---\n${input.trim()}`;
+      ? `Hier ist ein ${sourceTypeLabel} für ${clientName}:\n\n---\n${fileName}\n---\n${attachment.content}`
+      : `Hier ist ein ${sourceTypeLabel} für ${clientName}:\n\n---\n${sourceTypeLabel}\n---\n${input.trim()}`;
 
     injectChatMessage(message);
     setSent(true);
@@ -142,7 +142,7 @@ export function InlineSourceInput({
     setTimeout(onClose, 600);
   };
 
-  const effectivePlaceholder = placeholder || `${sourceTypeLabel} hier einfuegen oder Datei ablegen...`;
+  const effectivePlaceholder = placeholder || `${sourceTypeLabel} hier einfügen oder Datei ablegen...`;
   const hasContent = input.trim() || attachment;
 
   if (sent) {

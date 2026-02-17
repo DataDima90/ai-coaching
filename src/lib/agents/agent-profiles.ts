@@ -8,24 +8,49 @@ export const AGENT_PROFILES: Record<AgentId, AgentProfile> = {
     role: 'Teamleitung & Orchestrierung',
     description:
       'ORION ist der Teamleiter deines Agent-Teams. Er analysiert jede Anfrage, ' +
-      'entscheidet welcher Spezialist als naechstes arbeiten soll, und ueberwacht ' +
-      'die Qualitaet der Ergebnisse. Wenn ein Ergebnis nicht den Standards entspricht, ' +
-      'fordert ORION eine Ueberarbeitung an.',
+      'entscheidet welcher Spezialist als nächstes arbeiten soll, und überwacht ' +
+      'die Qualität der Ergebnisse. Wenn ein Ergebnis nicht den Standards entspricht, ' +
+      'fordert ORION eine Überarbeitung an.',
     isTeamLead: true,
     icon: 'Network',
     tools: [
-      { name: 'extract_insights', description: 'SCOUT mit Transkript-Analyse beauftragen' },
-      { name: 'generate_use_cases', description: 'SPARK mit Use-Case-Generierung beauftragen' },
-      { name: 'request_rerun', description: 'Qualitaetspruefung: Spezialisten zur Nachbesserung auffordern' },
-      { name: 'notify_user', description: 'Proaktive Benachrichtigung an den Berater senden' },
+      { name: 'run_client_research', description: 'Unternehmens-Research mit Web-Suche starten (VEGA)' },
+      { name: 'run_analyse_source', description: 'Vollständige Analyse-Sequenz starten (SCOUT → SPARK)' },
+      { name: 'run_brainstorm_use_cases', description: 'Neues Brainstorming aus bestehenden Erkenntnissen (SPARK)' },
     ],
     input: 'Transkript + optionaler Checkpoint von vorherigem Lauf',
-    output: 'Orchestrierungs-Entscheidungen, Qualitaetschecks, Pipeline-Steuerung',
+    output: 'Orchestrierungs-Entscheidungen, Qualitätschecks, Pipeline-Steuerung',
     dependencies: {
       receivesFrom: [],
+      sendsTo: ['researcher', 'extractor', 'generator'],
+    },
+    badges: ['Planung', 'Qualitätskontrolle', 'Delegation'],
+    model: 'Claude Sonnet 4.5',
+    maxTokens: 16_384,
+  },
+
+  researcher: {
+    id: 'researcher',
+    name: 'VEGA',
+    role: 'Unternehmens-Research & Kontextanalyse',
+    description:
+      'VEGA ist dein Recherche-Spezialist. Er analysiert Unternehmen mithilfe von ' +
+      'Web-Recherche und liefert strukturierte Erkenntnisse über 7 Dimensionen: ' +
+      'Unternehmensprofil, Branche, Wettbewerb, Technologie, Regulierung, ' +
+      'strategische Herausforderungen und KI-Reife. Seine Ergebnisse bilden den ' +
+      'Kontext für alle weiteren Analysen.',
+    isTeamLead: false,
+    icon: 'Globe',
+    tools: [
+      { name: 'research_company', description: 'Strukturierte Unternehmens-Recherche über 7 Dimensionen mit Web-Suche' },
+    ],
+    input: 'Unternehmensname (+ optionale Branche)',
+    output: '7 Research-Dimensionen mit Confidence-Levels, Branchenerkennung, Quellenangaben',
+    dependencies: {
+      receivesFrom: ['coordinator'],
       sendsTo: ['extractor', 'generator'],
     },
-    badges: ['Planung', 'Qualitaetskontrolle', 'Delegation'],
+    badges: ['Web-Research', 'Branchenanalyse', 'Wettbewerbskontext', 'KI-Reifegrad'],
     model: 'Claude Sonnet 4.5',
     maxTokens: 16_384,
   },
@@ -36,8 +61,8 @@ export const AGENT_PROFILES: Record<AgentId, AgentProfile> = {
     role: 'Erkenntnis-Analyse',
     description:
       'SCOUT ist dein Analyst. Er liest Interview-Transkripte und identifiziert ' +
-      'Pain Points, bestehende Prozesse und Chancen fuer KI-Einsatz. Seine Analyse ' +
-      'bildet die Grundlage fuer alle weiteren Schritte.',
+      'Pain Points, bestehende Prozesse und Chancen für KI-Einsatz. Seine Analyse ' +
+      'bildet die Grundlage für alle weiteren Schritte.',
     isTeamLead: false,
     icon: 'ScanSearch',
     tools: [
@@ -60,20 +85,20 @@ export const AGENT_PROFILES: Record<AgentId, AgentProfile> = {
     role: 'Use-Case-Entwicklung',
     description:
       'SPARK ist dein Ideengeber. Basierend auf SCOUTs Erkenntnissen generiert er ' +
-      '8-15 konkrete KI-Anwendungsfaelle. Jeder Use Case ist direkt mit einem ' +
+      '8-15 konkrete KI-Anwendungsfälle. Jeder Use Case ist direkt mit einem ' +
       'identifizierten Pain Point verknuepft — keine theoretischen Vorschlaege.',
     isTeamLead: false,
     icon: 'Sparkles',
     tools: [
-      { name: 'generate_use_cases', description: '8-15 KI-Anwendungsfaelle aus Erkenntnissen generieren' },
+      { name: 'generate_use_cases', description: '8-15 KI-Anwendungsfälle aus Erkenntnissen generieren' },
     ],
     input: 'Extrahierte Pain Points, Prozesse, Chancen (von SCOUT)',
     output: '8-15 Use Cases mit Titel, Beschreibung, Quellverweis',
     dependencies: {
       receivesFrom: ['coordinator', 'extractor'],
-      sendsTo: ['evaluator'],
+      sendsTo: [],
     },
-    badges: ['Ideengenerierung', 'KI-Anwendungsfaelle', 'Kreativitaet'],
+    badges: ['Ideengenerierung', 'KI-Anwendungsfälle', 'Kreativität'],
     model: 'Claude Sonnet 4.5',
     maxTokens: 16_384,
   },
@@ -81,23 +106,20 @@ export const AGENT_PROFILES: Record<AgentId, AgentProfile> = {
   evaluator: {
     id: 'evaluator',
     name: 'PRISM',
-    role: 'Bewertung & Scoring',
+    role: 'Bewertung & Scoring (inaktiv)',
     description:
-      'PRISM bewertet jeden Use Case aus drei Perspektiven: Machbarkeit, ' +
-      'Business Impact und technische Komplexitaet. Jede Bewertung ist ' +
-      'evidenzbasiert mit Konfidenzlevel und Begruendung.',
+      'PRISM ist derzeit nicht im aktiven Team. Zukuenftig kann PRISM Use Cases ' +
+      'bewerten und ranken — aktuell fokussiert sich das Team auf Extraktion und Use-Case-Generierung.',
     isTeamLead: false,
     icon: 'BarChart3',
-    tools: [
-      { name: 'evaluate_use_cases', description: 'Machbarkeit, Business Impact und Komplexitaet bewerten' },
-    ],
+    tools: [],
     input: 'Generierte Use Cases (von SPARK)',
-    output: 'Bewertete Use Cases mit Scores (1-10) auf 3 Dimensionen',
+    output: 'Bewertete Use Cases mit Scores',
     dependencies: {
       receivesFrom: ['generator'],
-      sendsTo: ['ranker'],
+      sendsTo: [],
     },
-    badges: ['Machbarkeit', 'Business Impact', 'Komplexitaet'],
+    badges: ['Machbarkeit', 'Business Impact'],
     model: 'Claude Sonnet 4.5',
     maxTokens: 16_384,
   },
@@ -133,7 +155,7 @@ export const AGENT_PROFILES: Record<AgentId, AgentProfile> = {
     description:
       'ATLAS verdichtet alle Erkenntnisse zu strategischen Themes auf Executive-Level. ' +
       'Er erstellt eine Connection-Matrix zwischen Pain Points, Use Cases und ' +
-      'uebergreifenden Mustern — das grosse Bild fuer die Geschaeftsleitung.',
+      'übergreifenden Mustern — das große Bild für die Geschäftsleitung.',
     isTeamLead: false,
     icon: 'Globe',
     tools: [
@@ -160,5 +182,5 @@ export function getAgentDisplayName(id: AgentId): string {
 }
 
 export const AGENT_ORDER: AgentId[] = [
-  'coordinator', 'extractor', 'generator', 'evaluator', 'ranker', 'synthesizer',
+  'coordinator', 'researcher', 'extractor', 'generator', 'evaluator', 'ranker', 'synthesizer',
 ];
