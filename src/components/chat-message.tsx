@@ -20,7 +20,7 @@ const TOOL_META: Record<string, {
 }> = {
   // Pipeline tools — long-running, show agent + sub-steps
   extract_insights: {
-    label: 'Ausgangslage-Analyse',
+    label: 'Erkenntnisse-Analyse',
     verb: 'Analysiert Quelle in 8 Dimensionen',
     agent: 'analyst',
     steps: [
@@ -29,6 +29,44 @@ const TOOL_META: Record<string, {
       'Kontext-Dimensionen werden extrahiert...',
       'Findings werden mit Citations versehen...',
       'Ergebnisse werden validiert...',
+    ],
+  },
+  run_strategic_overview: {
+    label: 'Gesamtbild-Analyse',
+    verb: 'Erstellt strategisches Gesamtbild',
+    agent: 'synthesizer',
+    steps: [
+      'Erkenntnisse werden geladen...',
+      'Cross-dimensionale Muster werden analysiert...',
+      'Spannungsfelder werden identifiziert...',
+      'Hebelpunkte werden evaluiert...',
+      'Synthese wird erstellt...',
+    ],
+  },
+  run_strategy: {
+    label: 'Strategie-Entwicklung',
+    verb: 'Erstellt Strategie aus dem Gesamtbild',
+    agent: 'strategist',
+    steps: [
+      'Gesamtbild wird geladen...',
+      'Strategische These wird destilliert...',
+      'Handlungsfelder werden priorisiert...',
+      'Top 5 Empfehlungen werden gerankt...',
+      'Detail pro Handlungsfeld wird erarbeitet...',
+      'Connection Matrix wird aufgebaut...',
+      'Szenarien werden generiert...',
+    ],
+  },
+  run_client_research: {
+    label: 'Unternehmens-Research',
+    verb: 'Recherchiert Unternehmen',
+    agent: 'researcher',
+    steps: [
+      'Unternehmensprofil wird recherchiert...',
+      'Branchenanalyse wird erstellt...',
+      'Wettbewerbslandschaft wird analysiert...',
+      'Technologie-Reife wird eingeschätzt...',
+      'KI-Potenzial wird bewertet...',
     ],
   },
   // Query tools — fast, no agent/sub-steps needed

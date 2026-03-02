@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAppShell } from '@/components/app-shell';
 import { ResultsPanel } from '@/components/results-panel';
-import { ClientSource } from '@/types/sources';
+import { ClientSourceSummary } from '@/types/sources';
 import type { ClientResearch } from '@/types/research';
 import type { PanelTab } from '@/types/panel-control';
 
@@ -16,7 +16,7 @@ interface ClientPageContentProps {
 
 export function ClientPageContent({ clientId, clientName, clientIndustry, initialTab }: ClientPageContentProps) {
   const { setClientContext, dispatchPanelEvent } = useAppShell();
-  const [sources, setSources] = useState<ClientSource[]>([]);
+  const [sources, setSources] = useState<ClientSourceSummary[]>([]);
   const [research, setResearch] = useState<ClientResearch | null>(null);
 
   // Set client context in AppShell (replaces passing props to AppShell)

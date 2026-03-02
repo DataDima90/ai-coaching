@@ -1,5 +1,5 @@
 // Agent identity for chat messages (extends v1.0 AgentId)
-export type AgentIdentity = 'coordinator' | 'researcher' | 'analyst' | 'verifier';
+export type AgentIdentity = 'coordinator' | 'researcher' | 'analyst' | 'verifier' | 'synthesizer' | 'strategist';
 
 // Agent display colors for DESIGN-02
 export const AGENT_COLORS: Record<AgentIdentity, string> = {
@@ -7,6 +7,8 @@ export const AGENT_COLORS: Record<AgentIdentity, string> = {
   researcher: '#22D3EE',  // cyan-400
   analyst: '#60A5FA',     // blue-400
   verifier: '#FB7185',    // rose-400
+  synthesizer: '#34D399', // emerald-400 (ATLAS)
+  strategist: '#FBBF24',  // amber-400 (COMPASS)
 };
 
 export const AGENT_LABELS: Record<AgentIdentity, string> = {
@@ -14,6 +16,8 @@ export const AGENT_LABELS: Record<AgentIdentity, string> = {
   researcher: 'Researcher',
   analyst: 'Analyst',
   verifier: 'Verifier',
+  synthesizer: 'Synthesizer',
+  strategist: 'Strategist',
 };
 
 // ─── Chat Sessions ────────────────────────────────────────
@@ -57,6 +61,16 @@ export interface ChatMessage {
   content: string;                 // Message text (may contain markdown)
   agent_identity?: AgentIdentity;  // Which agent produced this (null for user)
   created_at: string;              // ISO timestamp
+}
+
+// Context item pinned to chat (multi-select from panel)
+export interface ChatContextItem {
+  type: 'finding';              // extensible for 'source', 'profil' etc.
+  id: string;
+  title: string;
+  dimension?: string;           // e.g. "Strategie"
+  severity?: string | null;
+  description?: string;         // short context for ORION
 }
 
 // Input for saving a message

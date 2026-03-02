@@ -4,16 +4,16 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   ChevronDown, ChevronUp, Quote, AlertTriangle, MessageSquare,
   Compass, Workflow, Database, Server, Users, Lightbulb, Shield,
-  Building2, Cog, FileText,
+  Building2, Cog, FileText, Check,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { useAppShell } from '@/components/app-shell';
 import type {
-  Finding, AusganglageDimensionKey, DimensionSummary, AusganglageDimension,
+  Finding, FindingNote, AusganglageDimensionKey, DimensionSummary, AusganglageDimension,
 } from '@/types/ausgangslage';
 import {
-  AUSGANGSLAGE_DIMENSIONS, REIFEGRAD_DIMENSIONS, KONTEXT_DIMENSIONS,
-  getReifegradLabel,
+  REIFEGRAD_DIMENSIONS, KONTEXT_DIMENSIONS,
+  getReifegradLabel, getAusganglageDimension,
 } from '@/types/ausgangslage';
 
 // ── Icon Map ──
@@ -136,7 +136,29 @@ export function AusgangslageFindingsView({ clientId }: AusgangslageProps) {
   const [expandedDims, setExpandedDims] = useState<Set<string>>(new Set());
   const [expandedFindings, setExpandedFindings] = useState<Set<string>>(new Set());
   const [activeDeptFilter, setActiveDeptFilter] = useState<string | null>(null);
-  const { panelState } = useAppShell();
+  const { panelState, selectedContextItems, selectContextItem, deselectContextItem } = useAppShell();
+
+  // Selection helpers
+  const isSelectedFinding = useCallback(
+    (id: string) => selectedContextItems.some((item) => item.id === id),
+    [selectedContextItems]
+  );
+
+  const handleSelectFinding = useCallback((finding: Finding) => {
+    if (isSelectedFinding(finding.id)) {
+      deselectContextItem(finding.id);
+    } else {
+      const dim = getAusganglageDimension(finding.dimension);
+      selectContextItem({
+        type: 'finding',
+        id: finding.id,
+        title: finding.title,
+        dimension: dim.label,
+        severity: finding.severity,
+        description: finding.description,
+      });
+    }
+  }, [isSelectedFinding, selectContextItem, deselectContextItem]);
 
   const loadData = useCallback(async () => {
     try {
@@ -204,7 +226,7 @@ export function AusgangslageFindingsView({ clientId }: AusgangslageProps) {
   if (loading) {
     return (
       <div className="flex items-center justify-center py-12">
-        <div className="animate-pulse text-muted-foreground text-sm">Lade Ausgangslage...</div>
+        <div className="animate-pulse text-muted-foreground text-sm">Lade Erkenntnisse...</div>
       </div>
     );
   }
@@ -241,6 +263,8 @@ export function AusgangslageFindingsView({ clientId }: AusgangslageProps) {
               onToggle={() => toggleDim(dim.key)}
               expandedFindings={expandedFindings}
               onToggleFinding={toggleFinding}
+              isSelectedFinding={isSelectedFinding}
+              onSelectFinding={handleSelectFinding}
             />
           ))}
         </div>
@@ -262,10 +286,13 @@ export function AusgangslageFindingsView({ clientId }: AusgangslageProps) {
               onToggle={() => toggleDim(dim.key)}
               expandedFindings={expandedFindings}
               onToggleFinding={toggleFinding}
+              isSelectedFinding={isSelectedFinding}
+              onSelectFinding={handleSelectFinding}
             />
           ))}
         </div>
       </div>
+
     </div>
   );
 }
@@ -383,6 +410,8 @@ function DimensionAccordion({
   onToggle,
   expandedFindings,
   onToggleFinding,
+  isSelectedFinding,
+  onSelectFinding,
 }: {
   dimension: AusganglageDimension;
   findings: Finding[];
@@ -391,6 +420,8 @@ function DimensionAccordion({
   onToggle: () => void;
   expandedFindings: Set<string>;
   onToggleFinding: (id: string) => void;
+  isSelectedFinding: (id: string) => boolean;
+  onSelectFinding: (finding: Finding) => void;
 }) {
   const count = findings.length;
   const contested = findings.filter((f) => f.status === 'contested').length;
@@ -452,6 +483,8 @@ function DimensionAccordion({
               accentColor={dimensionAccentColor(dimension.color)}
               isExpanded={expandedFindings.has(finding.id)}
               onToggle={() => onToggleFinding(finding.id)}
+              isSelected={isSelectedFinding(finding.id)}
+              onSelect={() => onSelectFinding(finding)}
             />
           ))}
         </div>
@@ -491,6 +524,38 @@ function DimensionAccordion({
   );
 }
 
+// ── Note Display ──
+
+const AGENT_NAMES = new Set(['ORION', 'SCOUT', 'SPARK', 'PRISM', 'SENTINEL', 'COMPASS', 'ATLAS']);
+
+function isAgentAuthor(author: string): boolean {
+  return AGENT_NAMES.has(author.toUpperCase());
+}
+
+function NoteDisplay({ note }: { note: FindingNote }) {
+  const isAgent = isAgentAuthor(note.author);
+
+  if (isAgent) {
+    return (
+      <div className="bg-blue-500/5 border border-blue-500/20 rounded p-2">
+        <div className="text-[10px] font-medium text-blue-600 dark:text-blue-400 mb-0.5">
+          {note.author}-Notiz
+        </div>
+        <p className="text-xs text-foreground/70">{note.text}</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="bg-amber-500/5 border border-amber-500/20 rounded p-2">
+      <div className="text-[10px] font-medium text-amber-600 dark:text-amber-400 mb-0.5">
+        Notiz von {note.author}
+      </div>
+      <p className="text-xs text-foreground/70">{note.text}</p>
+    </div>
+  );
+}
+
 // ── Finding Card ──
 
 function FindingCard({
@@ -498,21 +563,40 @@ function FindingCard({
   accentColor,
   isExpanded,
   onToggle,
+  isSelected,
+  onSelect,
 }: {
   finding: Finding;
   accentColor: string;
   isExpanded: boolean;
   onToggle: () => void;
+  isSelected?: boolean;
+  onSelect?: () => void;
 }) {
   const hasCitations = finding.citations.length > 0;
 
   return (
     <div
-      className={`rounded-lg border border-border/40 border-l-4 ${accentColor} overflow-hidden cursor-pointer hover:bg-muted/10 transition-colors`}
+      className={`rounded-lg border border-l-4 ${accentColor} overflow-hidden cursor-pointer hover:bg-muted/10 transition-colors ${
+        isSelected ? 'border-primary/40 bg-primary/5 ring-1 ring-primary/20' : 'border-border/40'
+      }`}
       onClick={onToggle}
     >
       <div className="p-3">
         <div className="flex items-start justify-between gap-2">
+          {/* Checkbox */}
+          {onSelect && (
+            <button
+              onClick={(e) => { e.stopPropagation(); onSelect(); }}
+              className={`w-4 h-4 mt-0.5 rounded border shrink-0 flex items-center justify-center transition-colors ${
+                isSelected
+                  ? 'bg-primary border-primary text-primary-foreground'
+                  : 'border-muted-foreground/30 hover:border-primary/50'
+              }`}
+            >
+              {isSelected && <Check size={10} />}
+            </button>
+          )}
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-sm font-medium">{finding.title}</span>
@@ -575,11 +659,12 @@ function FindingCard({
           </div>
         )}
 
-        {/* Consultant note */}
-        {isExpanded && finding.consultant_note && (
-          <div className="mt-2 bg-amber-500/5 border border-amber-500/20 rounded p-2">
-            <div className="text-[10px] font-medium text-amber-600 dark:text-amber-400 mb-0.5">Berater-Notiz</div>
-            <p className="text-xs text-foreground/70">{finding.consultant_note}</p>
+        {/* Notes (agent + berater) */}
+        {isExpanded && finding.notes.length > 0 && (
+          <div className="mt-2 space-y-1.5">
+            {finding.notes.map((note, i) => (
+              <NoteDisplay key={i} note={note} />
+            ))}
           </div>
         )}
 

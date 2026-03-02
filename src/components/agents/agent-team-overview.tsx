@@ -17,7 +17,7 @@ const TOOL_GROUPS = [
     description: 'Analyse-Schritte',
     tools: [
       { name: 'research_company', label: 'Unternehmens-Research', agent: 'VEGA' },
-      { name: 'extract_insights', label: 'Ausgangslage-Analyse', agent: 'SCOUT' },
+      { name: 'extract_insights', label: 'Erkenntnisse-Analyse', agent: 'SCOUT' },
       { name: 'verify_findings', label: 'Verifikation', agent: 'SENTINEL' },
     ],
   },
@@ -156,7 +156,7 @@ export function AgentTeamOverview() {
             Mein Agent-Team
           </h1>
           <p className="text-muted-foreground mt-1">
-            Dein KI-Team analysiert Transkripte und sichert die Qualität. 3 spezialisierte Agents arbeiten für dich.
+            Dein KI-Team analysiert, synthetisiert und entwickelt Strategien. {specialists.length} spezialisierte Agents arbeiten für dich.
           </p>
         </div>
 

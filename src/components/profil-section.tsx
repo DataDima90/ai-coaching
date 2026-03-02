@@ -657,32 +657,6 @@ export function ProfilSection({ research, clientName, clientId }: ProfilSectionP
         })}
       </div>
 
-      {/* ── Zone 3: Global Source List ── */}
-      {allSources.length > 0 && (
-        <div className="space-y-2 pt-2">
-          <div className="flex items-center gap-3 mb-3">
-            <h3 className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground/60">
-              Quellen ({allSources.length})
-            </h3>
-            <div className="flex-1 h-px bg-border/20" />
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5">
-            {allSources.map((src, i) => (
-              <a
-                key={i}
-                href={src.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-start gap-2 text-xs text-foreground/60 hover:text-primary transition-colors group py-0.5"
-              >
-                <span className="text-[11px] font-semibold text-primary/40 mt-px shrink-0">[{i + 1}]</span>
-                <span className="group-hover:underline truncate">{src.title || src.url}</span>
-                <ExternalLink size={10} className="shrink-0 mt-0.5 opacity-0 group-hover:opacity-100 transition-opacity" />
-              </a>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   );
 }

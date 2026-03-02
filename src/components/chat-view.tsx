@@ -9,9 +9,11 @@ import { ChatInput, FileAttachment } from '@/components/chat-input';
 import { ChatMessage as ChatMessageType } from '@/types/chat';
 import { PanelControlEvent } from '@/types/panel-control';
 import { useAppShell } from '@/components/app-shell';
-import { AgentBadge } from '@/components/agent-badge';
+import { AgentBadge, AGENT_THEME_CLASSES } from '@/components/agent-badge';
+import type { AgentId } from '@/types/agent';
 import Link from 'next/link';
-import { ArrowLeft, AlertCircle } from 'lucide-react';
+import { ArrowLeft, AlertCircle, Network, Globe, ScanSearch, ShieldCheck, Map as MapIcon, Compass } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 // Large content threshold (chars) — above this, pre-upload to temp storage
 const LARGE_CONTENT_THRESHOLD = 3000;
@@ -24,11 +26,112 @@ interface ChatViewProps {
   hideHeader?: boolean;
 }
 
+// Agent metadata for the selector
+const AGENTS: { id: AgentId; name: string; role: string; icon: React.ComponentType<{ className?: string; size?: number }>; comingSoon?: boolean }[] = [
+  { id: 'coordinator', name: 'ORION', role: 'Teamleitung', icon: Network },
+  { id: 'researcher', name: 'VEGA', role: 'Rechercheur', icon: Globe },
+  { id: 'analyst', name: 'SCOUT', role: 'Analyst', icon: ScanSearch },
+  { id: 'verifier', name: 'SENTINEL', role: 'Verifizierer', icon: ShieldCheck },
+  { id: 'synthesizer', name: 'ATLAS', role: 'Synthesizer', icon: MapIcon },
+  { id: 'strategist', name: 'COMPASS', role: 'Stratege', icon: Compass },
+];
+
+// Compact agent selector strip — sits just above the chat input
+function AgentStrip({ activeAgent, onSelect, disabled }: {
+  activeAgent: AgentId;
+  onSelect: (id: AgentId) => void;
+  disabled?: boolean;
+}) {
+  const activeData = AGENTS.find(a => a.id === activeAgent)!;
+  const activeClasses = AGENT_THEME_CLASSES[activeAgent];
+
+  return (
+    <div className="flex items-center gap-1 mb-2 px-1">
+      {/* Agent avatars */}
+      {AGENTS.map((agent) => {
+        const isActive = agent.id === activeAgent;
+        const isComingSoon = agent.comingSoon;
+        const classes = AGENT_THEME_CLASSES[agent.id];
+        const Icon = agent.icon;
+
+        return (
+          <button
+            key={agent.id}
+            onClick={() => !disabled && !isComingSoon && onSelect(agent.id)}
+            disabled={disabled || isComingSoon}
+            className={cn(
+              'relative flex items-center justify-center rounded-lg transition-all duration-200',
+              isComingSoon
+                ? 'w-6 h-6 opacity-20 cursor-not-allowed'
+                : isActive
+                  ? ['w-7 h-7 ring-1', classes.avatarBg, classes.avatarRing]
+                  : 'w-6 h-6 opacity-35 hover:opacity-60 active:scale-90',
+              disabled && !isComingSoon && 'cursor-not-allowed',
+            )}
+            title={isComingSoon ? `${agent.name} — ${agent.role} (bald verfügbar)` : `${agent.name} — ${agent.role}`}
+          >
+            <Icon
+              size={isActive ? 13 : 11}
+              className={cn(
+                'transition-all duration-200',
+                isActive ? classes.text : 'text-muted-foreground',
+              )}
+            />
+          </button>
+        );
+      })}
+
+      {/* Active agent label */}
+      <div className={cn(
+        'flex items-baseline gap-1.5 ml-1 transition-all duration-200',
+      )}>
+        <span className={cn('text-[10px] font-bold tracking-wider uppercase', activeClasses.text)}>
+          {activeData.name}
+        </span>
+        <span className="text-[9px] text-muted-foreground/60">
+          {activeAgent === 'coordinator' ? '' : '· Direkt'}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+// Agent welcome messages for empty state
+const AGENT_WELCOME: Record<AgentId, { greeting: string; description: string }> = {
+  coordinator: {
+    greeting: 'Hi, ich bin ORION',
+    description: 'Dein Teamleiter. Stelle Fragen, analysiere Transkripte oder lass dir bei der KI-Strategie helfen.',
+  },
+  researcher: {
+    greeting: 'Hi, ich bin VEGA',
+    description: 'Dein Recherche-Spezialist. Frag mich zu Unternehmensprofilen, Branchenanalysen oder Wettbewerbslandschaften.',
+  },
+  analyst: {
+    greeting: 'Hi, ich bin SCOUT',
+    description: 'Dein Analyst. Ich analysiere Transkripte und Dokumente in 8 Dimensionen. Frag mich zu Findings oder Erkenntnissen.',
+  },
+  verifier: {
+    greeting: 'Hi, ich bin SENTINEL',
+    description: 'Dein Qualitätsprüfer. Frag mich zu Analyse-Qualität, Zitat-Genauigkeit oder fehlenden Erkenntnissen.',
+  },
+  synthesizer: {
+    greeting: 'Hi, ich bin ATLAS',
+    description: 'Dein Synthesizer. Ich ordne Erkenntnisse strategisch ein und erstelle das Gesamtbild.',
+  },
+  strategist: {
+    greeting: 'Hi, ich bin COMPASS',
+    description: 'Dein Stratege. Ich entwickle aus dem Gesamtbild konkrete Empfehlungen und Handlungsfelder. Bald verfügbar!',
+  },
+};
+
 export function ChatView({ clientId, clientName, hideHeader }: ChatViewProps) {
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  const [selectedAgent, setSelectedAgent] = useState<AgentId>('coordinator');
   const scrollRef = useRef<HTMLDivElement>(null);
   const processedToolCallsRef = useRef<Set<string>>(new Set());
   const hasSetTitleRef = useRef(false);
+  // Track which agent was active when each message was created (messageId → AgentId)
+  const messageAgentMapRef = useRef<Map<string, AgentId>>(new Map());
 
   // Get session and panel context from AppShell
   const {
@@ -42,6 +145,9 @@ export function ChatView({ clientId, clientName, hideHeader }: ChatViewProps) {
     onSessionActivity,
     loadSessions,
     registerChatHandler,
+    selectedContextItems,
+    deselectContextItem,
+    clearSelectedContext,
   } = useAppShell();
 
   // Track the session we're actually using for chat
@@ -55,16 +161,17 @@ export function ChatView({ clientId, clientName, hideHeader }: ChatViewProps) {
     }
   }, [currentSessionId, activeSessionId]);
 
-  // UNIFIED API: Always use the same endpoint, pass sessionId and clientId as context
+  // UNIFIED API: Always use the same endpoint, pass sessionId, clientId and selectedAgent as context
   const transport = useMemo(
     () => new DefaultChatTransport({
       api: '/api/chat/unified',
       body: {
         ...(clientId && { clientId }),
         ...(activeSessionId && { sessionId: activeSessionId }),
+        ...(selectedAgent !== 'coordinator' && { selectedAgentId: selectedAgent }),
       },
     }),
-    [clientId, activeSessionId]
+    [clientId, activeSessionId, selectedAgent]
   );
 
   const { messages, status, error, sendMessage, setMessages, stop } = useChat({
@@ -108,6 +215,21 @@ export function ChatView({ clientId, clientName, hideHeader }: ChatViewProps) {
 
     loadHistory();
   }, [hydrated, activeSessionId, setMessages]);
+
+  // Record agent identity for new messages as they appear
+  useEffect(() => {
+    for (const msg of messages) {
+      if (!messageAgentMapRef.current.has(msg.id)) {
+        // New message — record the currently selected agent
+        messageAgentMapRef.current.set(msg.id, selectedAgent);
+      }
+    }
+  }, [messages, selectedAgent]);
+
+  // Helper: get the agent that was active for a given message
+  const getMessageAgent = useCallback((messageId: string): AgentId => {
+    return messageAgentMapRef.current.get(messageId) ?? 'coordinator';
+  }, []);
 
   // Auto-scroll to bottom when messages change
   useEffect(() => {
@@ -177,11 +299,23 @@ export function ChatView({ clientId, clientName, hideHeader }: ChatViewProps) {
   }, [loadSessions]);
 
   const handleSend = useCallback(async (content: string, attachment?: FileAttachment) => {
+    // Embed selected context items as structured preamble for ORION
+    let contextPrefix = '';
+    if (selectedContextItems.length > 0) {
+      const itemDescriptions = selectedContextItems.map((item) =>
+        `- "${item.title}" (${item.dimension ?? ''}${item.severity ? `, ${item.severity}` : ''}, ID: ${item.id})${item.description ? `: ${item.description.slice(0, 100)}` : ''}`
+      ).join('\n');
+      contextPrefix = `[Kontext: ${selectedContextItems.length} ausgewählte Erkenntnisse:\n${itemDescriptions}]\n\n`;
+      clearSelectedContext();
+    }
+
+    const fullContent = contextPrefix + content;
+
     // Determine which text blob is the "large content" to potentially pre-upload.
     // Two input paths:
     //   a) ChatInput with attachment → attachment.content is the large part
     //   b) InlineSourceInput (injected string) → full text embedded in content string
-    const textToCheck = attachment?.content ?? content;
+    const textToCheck = attachment?.content ?? fullContent;
     const isLargeContent = textToCheck.length > LARGE_CONTENT_THRESHOLD;
 
     let messageContent: string;
@@ -198,18 +332,18 @@ export function ChatView({ clientId, clientName, hideHeader }: ChatViewProps) {
           // Path A: ChatInput with file attachment
           docText = attachment.content;
           fileName = attachment.name;
-          preamble = content || '';
+          preamble = fullContent || '';
         } else {
           // Path B: InlineSourceInput injected string
           // Format: "Hier ist ein Transkript für BMW:\n\n---\nfilename\n---\n[content]"
-          const headerMatch = content.match(/^([\s\S]*?\n---\n)([\s\S]*?)\n---\n([\s\S]*)$/);
+          const headerMatch = fullContent.match(/^([\s\S]*?\n---\n)([\s\S]*?)\n---\n([\s\S]*)$/);
           if (headerMatch) {
             preamble = headerMatch[1] + headerMatch[2] + '\n---';
             fileName = headerMatch[2].trim();
             docText = headerMatch[3];
           } else {
             // No structured format — treat entire content as document
-            docText = content;
+            docText = fullContent;
             fileName = 'Dokument';
             preamble = '';
           }
@@ -246,14 +380,14 @@ export function ChatView({ clientId, clientName, hideHeader }: ChatViewProps) {
         console.error('Pre-upload failed, falling back to full content:', err);
         // Fallback: send full content through LLM (old behavior)
         messageContent = attachment
-          ? `${content ? `${content}\n\n` : ''}---\n${attachment.name}\n---\n${attachment.content}`
-          : content;
+          ? `${fullContent ? `${fullContent}\n\n` : ''}---\n${attachment.name}\n---\n${attachment.content}`
+          : fullContent;
       }
     } else {
       // Small content — send directly (no pre-upload needed)
       messageContent = attachment
-        ? `${content ? `${content}\n\n` : ''}---\n${attachment.name}\n---\n${attachment.content}`
-        : content;
+        ? `${fullContent ? `${fullContent}\n\n` : ''}---\n${attachment.name}\n---\n${attachment.content}`
+        : fullContent;
     }
 
     // Check if we need a new session (first message or timeout)
@@ -281,7 +415,7 @@ export function ChatView({ clientId, clientName, hideHeader }: ChatViewProps) {
 
     // Send the message
     sendMessage({ text: messageContent });
-  }, [activeSessionId, shouldCreateNewSession, startNewSession, clientId, currentSession?.title, updateSessionTitle, onSessionActivity, sendMessage]);
+  }, [activeSessionId, shouldCreateNewSession, startNewSession, clientId, currentSession?.title, updateSessionTitle, onSessionActivity, sendMessage, selectedContextItems, clearSelectedContext]);
 
   // Register handleSend with AppShell so external components can inject chat messages
   useEffect(() => {
@@ -344,15 +478,20 @@ export function ChatView({ clientId, clientName, hideHeader }: ChatViewProps) {
               <p className="text-xs text-muted-foreground">Konversation wird geladen...</p>
             </div>
           ) : messages.length === 0 ? (
-            /* Empty state — ORION welcome */
-            <div className="flex flex-col items-center justify-center h-64 text-center opacity-0 animate-fade-up">
-              <AgentBadge agent="coordinator" compact />
+            /* Empty state — agent welcome (changes with selected agent) */
+            <div key={selectedAgent} className="flex flex-col items-center justify-center h-64 text-center opacity-0 animate-fade-up">
+              <AgentBadge agent={selectedAgent} compact />
               <h2 className="text-base font-semibold mt-3 mb-1 tracking-tight">
-                Hi, ich bin ORION
+                {AGENT_WELCOME[selectedAgent].greeting}
               </h2>
               <p className="text-xs text-muted-foreground max-w-[280px] leading-relaxed">
-                Dein Teamleiter. Stelle Fragen, analysiere Transkripte oder lass dir bei der KI-Strategie helfen.
+                {AGENT_WELCOME[selectedAgent].description}
               </p>
+              {selectedAgent !== 'coordinator' && (
+                <p className="text-[10px] text-muted-foreground/50 mt-3 max-w-[240px]">
+                  Direkt-Chat — deine Nachrichten gehen ohne Umweg an diesen Spezialisten.
+                </p>
+              )}
             </div>
           ) : (
             <div className="space-y-5">
@@ -360,14 +499,14 @@ export function ChatView({ clientId, clientName, hideHeader }: ChatViewProps) {
                 <ChatMessage
                   key={message.id}
                   message={message}
-                  agentIdentity="coordinator"
+                  agentIdentity={getMessageAgent(message.id)}
                   isStreaming={isLoading && message.id === lastMessage?.id}
                 />
               ))}
               {showTypingIndicator && (
                 <ChatMessage
                   message={{ id: 'typing', role: 'assistant', parts: [{ type: 'text' as const, text: '' }] }}
-                  agentIdentity="coordinator"
+                  agentIdentity={selectedAgent}
                   isStreaming={true}
                 />
               )}
@@ -389,10 +528,22 @@ export function ChatView({ clientId, clientName, hideHeader }: ChatViewProps) {
         </div>
       </div>
 
-      {/* Input area */}
-      <div className="border-t border-border px-4 py-4">
+      {/* Input area with agent selector */}
+      <div className="border-t border-border px-4 pt-2.5 pb-4">
         <div className="max-w-3xl mx-auto">
-          <ChatInput onSend={handleSend} isLoading={isLoading} onStop={stop} />
+          {/* Agent selector strip — contextual, near the input */}
+          <AgentStrip
+            activeAgent={selectedAgent}
+            onSelect={setSelectedAgent}
+            disabled={isLoading}
+          />
+          <ChatInput
+            onSend={handleSend}
+            isLoading={isLoading}
+            onStop={stop}
+            contextItems={selectedContextItems}
+            onRemoveContext={deselectContextItem}
+          />
         </div>
       </div>
     </div>

@@ -16,7 +16,7 @@ export const AGENT_PROFILES: Record<AgentId, AgentProfile> = {
     tools: [
       { name: 'run_client_research', description: 'Unternehmens-Research mit Web-Suche starten (VEGA)' },
       { name: 'save_source', description: 'Quelle speichern (Transkript, Fragebogen, Notizen, Dokument)' },
-      { name: 'extract_insights', description: 'Ausgangslage-Analyse in 8 Dimensionen starten (SCOUT)' },
+      { name: 'extract_insights', description: 'Erkenntnisse-Analyse in 8 Dimensionen starten (SCOUT)' },
     ],
     input: 'Berater-Nachrichten, Quellen, Projektkontext',
     output: 'Orchestrierungs-Entscheidungen, Qualitätschecks, Pipeline-Steuerung',
@@ -58,17 +58,17 @@ export const AGENT_PROFILES: Record<AgentId, AgentProfile> = {
   analyst: {
     id: 'analyst',
     name: 'SCOUT',
-    role: 'Ausgangslage-Analyse',
+    role: 'Erkenntnisse-Analyse',
     description:
       'SCOUT ist dein Analyst. Er analysiert Interview-Transkripte, Fragebogen und Dokumente ' +
-      'und extrahiert Erkenntnisse in 8 Dimensionen der Ausgangslage: ' +
+      'und extrahiert Erkenntnisse in 8 Dimensionen: ' +
       'Strategie, Prozesse, Daten, Technologie, Organisation (Reifegrad) sowie ' +
       'Schmerzpunkte, Erwartungen, Rahmenbedingungen (Kontext). ' +
       'Neue Erkenntnisse werden akkumuliert — jede weitere Quelle ergänzt das Gesamtbild.',
     isTeamLead: false,
     icon: 'ScanSearch',
     tools: [
-      { name: 'extract_insights', description: 'Analyse in 8 Dimensionen der Ausgangslage (Reifegrad + Kontext)' },
+      { name: 'extract_insights', description: 'Analyse in 8 Dimensionen (Reifegrad + Kontext) → Erkenntnisse' },
     ],
     input: 'Interview-Transkript, Fragebogen, Notizen, Dokument (Freitext)',
     output: 'Findings in 8 Dimensionen mit Citations, Severity, Tags',
@@ -106,6 +106,55 @@ export const AGENT_PROFILES: Record<AgentId, AgentProfile> = {
     maxTokens: 16_384,
   },
 
+  synthesizer: {
+    id: 'synthesizer',
+    name: 'ATLAS',
+    role: 'Strategische Einordnung & Synthese',
+    description:
+      'ATLAS ist der Synthesizer im Team. Er ordnet alle Erkenntnisse strategisch ein und ' +
+      'erstellt das Gesamtbild: Welche cross-dimensionalen Muster existieren? Wo gibt es Spannungen ' +
+      'und Widersprueche? Was sind die Wurzelursachen? Wo liegen die strategischen Hebelpunkte? ' +
+      'ATLAS ist die Bruecke zwischen Verstehen und Gestalten.',
+    isTeamLead: false,
+    icon: 'Map',
+    tools: [
+      { name: 'strategic_overview', description: 'Erstellt das strategische Gesamtbild aus allen Erkenntnissen (Muster, Kausalketten, Hebelpunkte)' },
+    ],
+    input: 'Alle Erkenntnisse + Unternehmensprofil + Research-Ergebnisse',
+    output: 'Kernherausforderung, Muster & Spannungen, Ursache-Wirkungs-Ketten, Hebelpunkte',
+    dependencies: {
+      receivesFrom: ['analyst', 'verifier'],
+      sendsTo: ['coordinator'],
+    },
+    badges: ['Strategische Einordnung', 'Mustererkennung', 'Hebelpunkte', 'Synthese'],
+    model: 'Claude Sonnet 4.5',
+    maxTokens: 16_384,
+  },
+
+  strategist: {
+    id: 'strategist',
+    name: 'COMPASS',
+    role: 'Strategieentwicklung & Empfehlung',
+    description:
+      'COMPASS ist der Stratege im Team. Er entwickelt aus dem Gesamtbild (ATLAS) konkrete ' +
+      'strategische Empfehlungen: Strategische These, Zielbild, Handlungsfelder mit Priorisierung, ' +
+      'Top 5 Empfehlungen mit Flywheel-Logik und detaillierte Massnahmen pro Handlungsfeld.',
+    isTeamLead: false,
+    icon: 'Compass',
+    tools: [
+      { name: 'strategy', description: 'Erstellt die vollstaendige Strategie aus dem Gesamtbild (These, Zielbild, Handlungsfelder, Top 5, Szenarien)' },
+    ],
+    input: 'Gesamtbild (ATLAS) + Erkenntnisse + Research + Client-Ziele',
+    output: 'Strategische These, Zielbild, Handlungsfelder (P1/P2/P3), Top 5 Empfehlungen, Massnahmen',
+    dependencies: {
+      receivesFrom: ['synthesizer', 'analyst', 'researcher'],
+      sendsTo: ['coordinator'],
+    },
+    badges: ['Strategische These', 'Zielbild', 'Handlungsfelder', 'Empfehlungen'],
+    model: 'Claude Sonnet 4.5',
+    maxTokens: 20_480,
+  },
+
 };
 
 export function getAgentProfile(id: AgentId): AgentProfile {
@@ -117,5 +166,5 @@ export function getAgentDisplayName(id: AgentId): string {
 }
 
 export const AGENT_ORDER: AgentId[] = [
-  'coordinator', 'researcher', 'analyst', 'verifier',
+  'coordinator', 'researcher', 'analyst', 'verifier', 'synthesizer', 'strategist',
 ];

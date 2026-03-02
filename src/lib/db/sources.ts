@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import { ClientSource, SourceType } from '@/types/sources';
+import { ClientSource, ClientSourceSummary, SourceType } from '@/types/sources';
 
 export async function saveSource(
   clientId: string,
@@ -35,6 +35,18 @@ export async function loadSources(clientId: string): Promise<ClientSource[]> {
 
   if (error) throw new Error(`Failed to load sources: ${error.message}`);
   return (data as ClientSource[]) ?? [];
+}
+
+/** Load sources without content for the frontend */
+export async function loadSourceSummaries(clientId: string): Promise<ClientSourceSummary[]> {
+  const { data, error } = await supabase
+    .from('client_sources')
+    .select('id, client_id, type, name, metadata, created_at')
+    .eq('client_id', clientId)
+    .order('created_at', { ascending: false });
+
+  if (error) throw new Error(`Failed to load source summaries: ${error.message}`);
+  return (data as ClientSourceSummary[]) ?? [];
 }
 
 export async function getSource(id: string): Promise<ClientSource | null> {

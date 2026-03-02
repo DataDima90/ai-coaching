@@ -2,10 +2,12 @@ import { streamText, convertToModelMessages, stepCountIs } from 'ai';
 import { createAnthropic } from '@ai-sdk/anthropic';
 import { z } from 'zod';
 import { buildUnifiedSystemPrompt } from '@/lib/agents/conversational-coordinator';
+import { AGENT_REGISTRY } from '@/lib/agents/agent-registry';
+import type { AgentId } from '@/types/agent';
 import { saveMessage } from '@/lib/db/messages';
 import { runAusgangslageExtraction } from '@/lib/stages/extract-ausgangslage';
 import { runFindingsVerification } from '@/lib/stages/verify-findings';
-import { saveFindings, loadFindingContext, loadFindings, loadDimensionSummaries, loadFindingCounts } from '@/lib/db/ausgangslage';
+import { saveFindings, loadFindingContext, loadFindings, loadDimensionSummaries, loadFindingCounts, updateFinding, addFindingNote, deleteFinding, createManualFinding } from '@/lib/db/ausgangslage';
 import { runResearch } from '@/lib/stages/research';
 import { saveResearch, loadResearch, markResearchRunning, markResearchFailed, hasResearch } from '@/lib/db/research';
 import { CLAUDE_MODEL } from '@/lib/claude';
@@ -14,6 +16,10 @@ import { createClient as createDbClient, updateClient as updateDbClient, archive
 import { saveSource, updateSourceMetadata, loadSources, deleteSource, getSource } from '@/lib/db/sources';
 import { consumeTempContent } from '@/lib/db/temp-content';
 import { loadAgentSettings } from '@/lib/db/agent-settings';
+import { loadStrategicOverview, saveStrategicOverview, hasFindingsNewerThanOverview } from '@/lib/db/gesamtbild';
+import { runStrategicOverview } from '@/lib/stages/strategic-overview';
+import { loadStrategyResult, saveStrategyV3Result, hasOverviewNewerThanStrategy, reconstructV3FromDb, isV3StrategyData } from '@/lib/db/strategy';
+import { runStrategy } from '@/lib/stages/strategy';
 import { parseTranscriptMetadata } from '@/lib/utils/transcript-metadata';
 import {
   listAllClients,
@@ -53,7 +59,7 @@ async function getClientName(clientId: string): Promise<string | null> {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { messages, clientId, sessionId } = body;
+    const { messages, clientId, sessionId, selectedAgentId } = body;
 
     // clientId is now OPTIONAL - works from dashboard or client page
     const hasClientContext = clientId && typeof clientId === 'string';
@@ -92,22 +98,47 @@ export async function POST(request: Request) {
       console.error('Failed to load agent settings, falling back to cautious mode:', err);
     }
 
-    // Build unified system prompt with context + HITL settings
-    const systemPrompt = buildUnifiedSystemPrompt({
-      clientId: hasClientContext ? clientId : undefined,
-      clientName: clientName ?? undefined,
-      pageName: hasClientContext ? 'Client Page' : 'Dashboard',
-    }, agentSettings);
+    // Determine active agent: coordinator (ORION) or a specialist
+    const isSpecialistChat = selectedAgentId && selectedAgentId !== 'coordinator';
+    const activeAgentId: AgentId = isSpecialistChat ? selectedAgentId : 'coordinator';
+
+    // Build system prompt: specialist's conversational prompt OR ORION's unified prompt
+    let systemPrompt: string;
+    if (isSpecialistChat) {
+      const agent = AGENT_REGISTRY.get(activeAgentId);
+      const specialistPrompt = agent?.prompts.conversational;
+      if (!specialistPrompt) {
+        return Response.json({ error: `Agent "${selectedAgentId}" has no conversational prompt` }, { status: 400 });
+      }
+      // Inject client context into specialist prompt
+      const contextSuffix = hasClientContext
+        ? `\n\n**Aktueller Kontext:** Client "${clientName}" (ID: ${clientId}).`
+        : '';
+      systemPrompt = specialistPrompt + contextSuffix;
+    } else {
+      systemPrompt = buildUnifiedSystemPrompt({
+        clientId: hasClientContext ? clientId : undefined,
+        clientName: clientName ?? undefined,
+        pageName: hasClientContext ? 'Client Page' : 'Dashboard',
+      }, agentSettings);
+    }
 
     // Convert UIMessage[] (from TextStreamChatTransport) to ModelMessage[] (for streamText)
     const modelMessages = await convertToModelMessages(messages);
 
-    const result = streamText({
-      model: anthropic(CLAUDE_MODEL),
-      system: systemPrompt,
-      messages: modelMessages,
-      stopWhen: stepCountIs(5), // Allow tool calls and follow-up responses (up to 5 steps)
-      tools: {
+    // ── Tool access per agent ──
+    // Specialists get a focused subset of tools relevant to their expertise.
+    // ORION (coordinator) gets all tools.
+    const SPECIALIST_TOOLS: Record<string, string[]> = {
+      researcher: ['query_client_status', 'query_research', 'run_client_research', 'query_sources', 'query_contacts', 'list_clients', 'control_panel'],
+      analyst: ['query_client_status', 'query_findings', 'query_sources', 'read_source', 'query_contacts', 'extract_insights', 'edit_finding', 'add_finding', 'list_clients', 'control_panel'],
+      verifier: ['query_client_status', 'query_findings', 'query_sources', 'query_contacts', 'list_clients', 'control_panel'],
+      synthesizer: ['query_client_status', 'query_findings', 'query_research', 'query_strategic_overview', 'list_clients', 'control_panel'],
+      strategist: ['query_client_status', 'query_findings', 'query_research', 'query_strategic_overview', 'query_strategy', 'run_strategy', 'list_clients', 'control_panel'],
+    };
+
+    // Build the full tool set (always defined), then filter for specialists
+    const allTools = {
         // =================================================================
         // Unified Query Tools (work with any client from any page)
         // =================================================================
@@ -161,6 +192,10 @@ export async function POST(request: Request) {
               // Load sources with details
               const sources = await loadSources(targetClientId);
 
+              // Check strategic overview status
+              const overview = await loadStrategicOverview(targetClientId);
+              const overviewOutdated = overview ? await hasFindingsNewerThanOverview(targetClientId) : false;
+
               const result = {
                 success: true,
                 client: {
@@ -182,6 +217,18 @@ export async function POST(request: Request) {
                     keyInsight: s.key_insight,
                     findingCount: s.finding_count,
                   })),
+                },
+                strategicOverview: overview ? {
+                  exists: true,
+                  version: overview.version,
+                  confidence: overview.confidence,
+                  coreChallenge: overview.core_challenges?.[0]?.statement ?? 'Kein Gesamtbild',
+                  handlungsfelderCount: overview.opportunity_clusters.length,
+                  isOutdated: overviewOutdated,
+                } : {
+                  exists: false,
+                  canRun: totalFindings >= 5,
+                  findingsAvailable: totalFindings,
                 },
                 hasResearch: hasResearchData,
                 sourceCount: sources.length,
@@ -270,15 +317,276 @@ export async function POST(request: Request) {
               if (shouldNavigate && queryClientName) {
                 const resolved = await resolveClient(queryClientName);
                 if (resolved.success && resolved.client) {
-                  return { ...result, panelControl: { type: 'switch_client', clientId: resolved.client.id, tab: 'ausgangslage' } };
+                  return { ...result, panelControl: { type: 'switch_client', clientId: resolved.client.id, tab: 'erkenntnisse' } };
                 }
               }
               if (shouldNavigate && hasClientContext) {
-                return { ...result, panelControl: { type: 'navigate_tab', tab: 'ausgangslage' } };
+                return { ...result, panelControl: { type: 'navigate_tab', tab: 'erkenntnisse' } };
               }
               return result;
             } catch (error) {
               return { success: false, error: error instanceof Error ? error.message : 'Query failed' };
+            }
+          },
+        },
+
+        // ── Ausgangslage Mutation Tools (Finding CRUD) ──
+
+        edit_finding: {
+          description: 'Bearbeitet ein bestehendes Finding in der Ausgangslage. Findet das Finding per Titel (fuzzy match). Nicht-destruktiv — darf autonom ausgeführt werden.',
+          inputSchema: z.object({
+            findingTitle: z.string().describe('Titel des Findings (fuzzy match, case-insensitive)'),
+            dimension: z.enum([
+              'strategie', 'prozesse', 'daten', 'technologie', 'organisation',
+              'schmerzpunkte', 'erwartungen', 'rahmenbedingungen',
+            ]).optional().describe('Dimension zur Disambiguierung (optional)'),
+            clientName: z.string().optional().describe('Client-Name (optional)'),
+            updates: z.object({
+              title: z.string().optional().describe('Neuer Titel'),
+              description: z.string().optional().describe('Neue Beschreibung'),
+              severity: z.enum(['critical', 'high', 'medium', 'low']).nullable().optional().describe('Neue Severity'),
+              tags: z.array(z.string()).optional().describe('Neue Tags'),
+              confidence: z.enum(['high', 'medium', 'low']).optional().describe('Neue Confidence'),
+              affected_departments: z.array(z.string()).optional().describe('Neue betroffene Abteilungen'),
+              affected_processes: z.array(z.string()).optional().describe('Neue betroffene Prozesse'),
+              stakeholder_level: z.enum(['operativ', 'management', 'c-level', 'querschnitt']).nullable().optional().describe('Neues Stakeholder-Level'),
+              note: z.string().optional().describe('Notiz hinzufügen (wird mit Autor-Attribution gespeichert)'),
+            }).describe('Felder die aktualisiert werden sollen'),
+          }),
+          execute: async ({ findingTitle, dimension, clientName: targetClientName, updates }: {
+            findingTitle: string;
+            dimension?: string;
+            clientName?: string;
+            updates: {
+              title?: string;
+              description?: string;
+              severity?: 'critical' | 'high' | 'medium' | 'low' | null;
+              tags?: string[];
+              confidence?: 'high' | 'medium' | 'low';
+              affected_departments?: string[];
+              affected_processes?: string[];
+              stakeholder_level?: 'operativ' | 'management' | 'c-level' | 'querschnitt' | null;
+              note?: string;
+            };
+          }) => {
+            let targetClientId = clientId;
+            if (targetClientName) {
+              const resolved = await resolveClient(targetClientName);
+              if (!resolved.success || !resolved.client) {
+                return { success: false, error: resolved.error || 'Client nicht gefunden' };
+              }
+              targetClientId = resolved.client.id;
+            }
+            if (!targetClientId) {
+              return { success: false, error: 'Kein Client angegeben.' };
+            }
+
+            try {
+              // Load findings and fuzzy-match by title
+              const findings = await loadFindings(
+                targetClientId,
+                dimension as import('@/types/ausgangslage').AusganglageDimensionKey | undefined
+              );
+
+              const normalizedSearch = findingTitle.toLowerCase();
+              const matches = findings.filter(f =>
+                f.title.toLowerCase().includes(normalizedSearch) ||
+                normalizedSearch.includes(f.title.toLowerCase())
+              );
+
+              if (matches.length === 0) {
+                return {
+                  success: false,
+                  error: `Finding "${findingTitle}" nicht gefunden.`,
+                  availableFindings: findings.slice(0, 10).map(f => ({ title: f.title, dimension: f.dimension })),
+                };
+              }
+
+              if (matches.length > 1) {
+                return {
+                  success: false,
+                  error: `Mehrere Findings passen zu "${findingTitle}". Bitte präzisiere:`,
+                  ambiguousMatches: matches.map(f => ({ title: f.title, dimension: f.dimension, description: f.description.slice(0, 100) })),
+                };
+              }
+
+              const target = matches[0];
+
+              // Separate the note from other field updates
+              const { note, ...fieldUpdates } = updates;
+              await updateFinding(target.id, fieldUpdates);
+
+              // If a note was provided, append it with ORION as author
+              if (note) {
+                await addFindingNote(target.id, 'ORION', note);
+              }
+
+              // Build change summary
+              const changes: string[] = [];
+              if (fieldUpdates.title) changes.push(`Titel: "${fieldUpdates.title}"`);
+              if (fieldUpdates.description) changes.push(`Beschreibung aktualisiert`);
+              if (fieldUpdates.severity !== undefined) changes.push(`Severity: ${fieldUpdates.severity ?? 'entfernt'}`);
+              if (fieldUpdates.tags) changes.push(`Tags: [${fieldUpdates.tags.join(', ')}]`);
+              if (fieldUpdates.confidence) changes.push(`Confidence: ${fieldUpdates.confidence}`);
+              if (fieldUpdates.affected_departments) changes.push(`Abteilungen: [${fieldUpdates.affected_departments.join(', ')}]`);
+              if (fieldUpdates.affected_processes) changes.push(`Prozesse: [${fieldUpdates.affected_processes.join(', ')}]`);
+              if (fieldUpdates.stakeholder_level !== undefined) changes.push(`Stakeholder-Level: ${fieldUpdates.stakeholder_level ?? 'entfernt'}`);
+              if (note) changes.push(`ORION-Notiz hinzugefügt`);
+
+              logAgentAction({ clientId: targetClientId, agent: 'coordinator', type: 'tool_result', toolName: 'edit_finding', content: `Finding "${target.title}" bearbeitet: ${changes.join(', ')}` });
+
+              return {
+                success: true,
+                findingTitle: updates.title ?? target.title,
+                dimension: target.dimension,
+                changes,
+                clientDataChanged: true,
+                panelControl: { type: 'navigate_tab', tab: 'erkenntnisse' },
+              };
+            } catch (error) {
+              return { success: false, error: error instanceof Error ? error.message : 'Finding-Bearbeitung fehlgeschlagen' };
+            }
+          },
+        },
+
+        delete_finding: {
+          description: 'Löscht ein Finding aus der Ausgangslage (markiert als superseded — kein Hard-Delete). DESTRUKTIVE AKTION: Frage IMMER zur Bestätigung bevor du löschst!',
+          inputSchema: z.object({
+            findingTitle: z.string().describe('Titel des Findings (fuzzy match, case-insensitive)'),
+            dimension: z.enum([
+              'strategie', 'prozesse', 'daten', 'technologie', 'organisation',
+              'schmerzpunkte', 'erwartungen', 'rahmenbedingungen',
+            ]).optional().describe('Dimension zur Disambiguierung (optional)'),
+            clientName: z.string().optional().describe('Client-Name (optional)'),
+          }),
+          execute: async ({ findingTitle, dimension, clientName: targetClientName }: {
+            findingTitle: string;
+            dimension?: string;
+            clientName?: string;
+          }) => {
+            let targetClientId = clientId;
+            if (targetClientName) {
+              const resolved = await resolveClient(targetClientName);
+              if (!resolved.success || !resolved.client) {
+                return { success: false, error: resolved.error || 'Client nicht gefunden' };
+              }
+              targetClientId = resolved.client.id;
+            }
+            if (!targetClientId) {
+              return { success: false, error: 'Kein Client angegeben.' };
+            }
+
+            try {
+              const findings = await loadFindings(
+                targetClientId,
+                dimension as import('@/types/ausgangslage').AusganglageDimensionKey | undefined
+              );
+
+              const normalizedSearch = findingTitle.toLowerCase();
+              const matches = findings.filter(f =>
+                f.title.toLowerCase().includes(normalizedSearch) ||
+                normalizedSearch.includes(f.title.toLowerCase())
+              );
+
+              if (matches.length === 0) {
+                return {
+                  success: false,
+                  error: `Finding "${findingTitle}" nicht gefunden.`,
+                  availableFindings: findings.slice(0, 10).map(f => ({ title: f.title, dimension: f.dimension })),
+                };
+              }
+
+              if (matches.length > 1) {
+                return {
+                  success: false,
+                  error: `Mehrere Findings passen zu "${findingTitle}". Bitte präzisiere:`,
+                  ambiguousMatches: matches.map(f => ({ title: f.title, dimension: f.dimension, description: f.description.slice(0, 100) })),
+                };
+              }
+
+              const target = matches[0];
+              await deleteFinding(target.id);
+
+              logAgentAction({ clientId: targetClientId, agent: 'coordinator', type: 'tool_result', toolName: 'delete_finding', content: `Finding "${target.title}" (${target.dimension}) gelöscht (superseded)` });
+
+              return {
+                success: true,
+                deletedFinding: { title: target.title, dimension: target.dimension },
+                clientDataChanged: true,
+                panelControl: { type: 'navigate_tab', tab: 'erkenntnisse' },
+              };
+            } catch (error) {
+              return { success: false, error: error instanceof Error ? error.message : 'Finding-Löschung fehlgeschlagen' };
+            }
+          },
+        },
+
+        add_finding: {
+          description: 'Fügt ein neues Finding manuell zur Ausgangslage hinzu. Berater-Einschätzung ohne Quellen-Zitate. Fasse das geplante Finding zusammen und frage zur Bestätigung BEVOR du dieses Tool aufrufst.',
+          inputSchema: z.object({
+            dimension: z.enum([
+              'strategie', 'prozesse', 'daten', 'technologie', 'organisation',
+              'schmerzpunkte', 'erwartungen', 'rahmenbedingungen',
+            ]).describe('Dimension (PFLICHT)'),
+            title: z.string().describe('Titel der Erkenntnis'),
+            description: z.string().describe('Beschreibung der Erkenntnis'),
+            severity: z.enum(['critical', 'high', 'medium', 'low']).optional().describe('Severity (nur bei schmerzpunkte relevant)'),
+            tags: z.array(z.string()).optional().describe('Tags zur Kategorisierung'),
+            affected_departments: z.array(z.string()).optional().describe('Betroffene Abteilungen'),
+            affected_processes: z.array(z.string()).optional().describe('Betroffene Prozesse'),
+            stakeholder_level: z.enum(['operativ', 'management', 'c-level', 'querschnitt']).optional().describe('Stakeholder-Level'),
+            note: z.string().optional().describe('Notiz (wird mit Autor-Attribution gespeichert)'),
+            clientName: z.string().optional().describe('Client-Name (optional)'),
+          }),
+          execute: async ({ dimension, title, description, severity, tags, affected_departments, affected_processes, stakeholder_level, note, clientName: targetClientName }: {
+            dimension: string;
+            title: string;
+            description: string;
+            severity?: 'critical' | 'high' | 'medium' | 'low';
+            tags?: string[];
+            affected_departments?: string[];
+            affected_processes?: string[];
+            stakeholder_level?: 'operativ' | 'management' | 'c-level' | 'querschnitt';
+            note?: string;
+            clientName?: string;
+          }) => {
+            let targetClientId = clientId;
+            if (targetClientName) {
+              const resolved = await resolveClient(targetClientName);
+              if (!resolved.success || !resolved.client) {
+                return { success: false, error: resolved.error || 'Client nicht gefunden' };
+              }
+              targetClientId = resolved.client.id;
+            }
+            if (!targetClientId) {
+              return { success: false, error: 'Kein Client angegeben.' };
+            }
+
+            try {
+              const newFinding = await createManualFinding(targetClientId, {
+                dimension: dimension as import('@/types/ausgangslage').AusganglageDimensionKey,
+                title,
+                description,
+                severity: severity ?? null,
+                tags,
+                affected_departments,
+                affected_processes,
+                stakeholder_level: stakeholder_level ?? null,
+                note: note ? { author: 'ORION', text: note } : null,
+              });
+
+              logAgentAction({ clientId: targetClientId, agent: 'coordinator', type: 'tool_result', toolName: 'add_finding', content: `Manuelles Finding hinzugefügt: "${title}" (${dimension})` });
+
+              return {
+                success: true,
+                findingId: newFinding.id,
+                findingTitle: title,
+                dimension,
+                clientDataChanged: true,
+                panelControl: { type: 'navigate_tab', tab: 'erkenntnisse' },
+              };
+            } catch (error) {
+              return { success: false, error: error instanceof Error ? error.message : 'Finding konnte nicht erstellt werden' };
             }
           },
         },
@@ -670,7 +978,7 @@ export async function POST(request: Request) {
         add_contact: {
           description: 'Fügt einen Ansprechpartner zu einem Client hinzu. Nutze wenn der Berater Kontaktdaten hinterlegen möchte. Mindestens der Name ist erforderlich.',
           inputSchema: z.object({
-            clientName: z.string().describe('Name des Clients (fuzzy match)'),
+            clientName: z.string().optional().describe('Client-Name (fuzzy match). Falls leer, wird der aktuelle Client-Kontext verwendet.'),
             name: z.string().describe('Name des Ansprechpartners'),
             role: z.string().optional().describe('Rolle/Position (z.B. "Geschaeftsführer", "CTO", "Head of IT")'),
             email: z.string().optional().describe('E-Mail-Adresse'),
@@ -678,14 +986,16 @@ export async function POST(request: Request) {
             isPrimary: z.boolean().optional().describe('Hauptansprechpartner (default: false, wird true wenn erster Kontakt)'),
           }),
           execute: async ({ clientName: targetClientName, name: contactName, role, email, phone, isPrimary }: {
-            clientName: string;
+            clientName?: string;
             name: string;
             role?: string;
             email?: string;
             phone?: string;
             isPrimary?: boolean;
           }) => {
-            try {
+            let targetClientId = clientId;
+            let resolvedClientName = clientName;
+            if (targetClientName) {
               const resolved = await resolveClient(targetClientName);
               if (!resolved.success || !resolved.client) {
                 return {
@@ -694,12 +1004,19 @@ export async function POST(request: Request) {
                   suggestions: resolved.suggestions?.map(c => c.name),
                 };
               }
+              targetClientId = resolved.client.id;
+              resolvedClientName = resolved.client.name;
+            }
+            if (!targetClientId) {
+              return { success: false, error: 'Kein Client angegeben. Bitte gib den Client-Namen an.' };
+            }
 
+            try {
               // Check if this is the first contact — auto-set as primary
-              const existingContacts = await listDbContacts(resolved.client.id);
+              const existingContacts = await listDbContacts(targetClientId);
               const shouldBePrimary = isPrimary ?? existingContacts.length === 0;
 
-              const contact = await addDbContact(resolved.client.id, {
+              const contact = await addDbContact(targetClientId, {
                 name: contactName.trim(),
                 role: role?.trim(),
                 email: email?.trim().toLowerCase(),
@@ -708,7 +1025,7 @@ export async function POST(request: Request) {
               });
 
               // Log: ORION added contact
-              logAgentAction({ clientId: resolved.client.id, agent: 'coordinator', type: 'tool_result', toolName: 'add_contact', content: `Kontakt "${contactName}" hinzugefügt${role ? ` (${role})` : ''}` });
+              logAgentAction({ clientId: targetClientId, agent: 'coordinator', type: 'tool_result', toolName: 'add_contact', content: `Kontakt "${contactName}" hinzugefügt${role ? ` (${role})` : ''}` });
 
               return {
                 success: true,
@@ -717,7 +1034,7 @@ export async function POST(request: Request) {
                 contactRole: contact.role,
                 contactEmail: contact.email,
                 isPrimary: contact.is_primary,
-                clientName: resolved.client.name,
+                clientName: resolvedClientName,
                 clientDataChanged: true,
                 totalContacts: existingContacts.length + 1,
               };
@@ -733,7 +1050,7 @@ export async function POST(request: Request) {
         update_contact: {
           description: 'Aktualisiert einen bestehenden Ansprechpartner. Nutze wenn der Berater Kontaktdaten ändern möchte.',
           inputSchema: z.object({
-            clientName: z.string().describe('Name des Clients (fuzzy match)'),
+            clientName: z.string().optional().describe('Client-Name (fuzzy match). Falls leer, wird der aktuelle Client-Kontext verwendet.'),
             contactName: z.string().describe('Name des Ansprechpartners (fuzzy match zur Identifikation)'),
             updates: z.object({
               name: z.string().optional().describe('Neuer Name'),
@@ -744,11 +1061,13 @@ export async function POST(request: Request) {
             }).describe('Felder die aktualisiert werden sollen'),
           }),
           execute: async ({ clientName: targetClientName, contactName: searchName, updates }: {
-            clientName: string;
+            clientName?: string;
             contactName: string;
             updates: { name?: string; role?: string; email?: string; phone?: string; isPrimary?: boolean };
           }) => {
-            try {
+            let targetClientId = clientId;
+            let resolvedClientName = clientName;
+            if (targetClientName) {
               const resolved = await resolveClient(targetClientName);
               if (!resolved.success || !resolved.client) {
                 return {
@@ -757,9 +1076,16 @@ export async function POST(request: Request) {
                   suggestions: resolved.suggestions?.map(c => c.name),
                 };
               }
+              targetClientId = resolved.client.id;
+              resolvedClientName = resolved.client.name;
+            }
+            if (!targetClientId) {
+              return { success: false, error: 'Kein Client angegeben. Bitte gib den Client-Namen an.' };
+            }
 
+            try {
               // Find the contact by fuzzy name match
-              const contacts = await listDbContacts(resolved.client.id);
+              const contacts = await listDbContacts(targetClientId);
               const normalizedSearch = searchName.toLowerCase();
               const match = contacts.find(c =>
                 c.name.toLowerCase().includes(normalizedSearch) ||
@@ -769,7 +1095,7 @@ export async function POST(request: Request) {
               if (!match) {
                 return {
                   success: false,
-                  error: `Kontakt "${searchName}" nicht gefunden bei ${resolved.client.name}.`,
+                  error: `Kontakt "${searchName}" nicht gefunden.`,
                   availableContacts: contacts.map(c => ({ name: c.name, role: c.role })),
                 };
               }
@@ -796,7 +1122,7 @@ export async function POST(request: Request) {
                 contactId: updated.id,
                 contactName: updated.name,
                 changes,
-                clientName: resolved.client.name,
+                clientName: resolvedClientName,
                 clientDataChanged: true,
               };
             } catch (error) {
@@ -811,14 +1137,16 @@ export async function POST(request: Request) {
         delete_contact: {
           description: 'Löscht einen Ansprechpartner von einem Client. DESTRUKTIVE AKTION: Frage IMMER zur Bestätigung bevor du löschst!',
           inputSchema: z.object({
-            clientName: z.string().describe('Name des Clients (fuzzy match)'),
+            clientName: z.string().optional().describe('Client-Name (fuzzy match). Falls leer, wird der aktuelle Client-Kontext verwendet.'),
             contactName: z.string().describe('Name des Ansprechpartners (fuzzy match zur Identifikation)'),
           }),
           execute: async ({ clientName: targetClientName, contactName: searchName }: {
-            clientName: string;
+            clientName?: string;
             contactName: string;
           }) => {
-            try {
+            let targetClientId = clientId;
+            let resolvedClientName = clientName;
+            if (targetClientName) {
               const resolved = await resolveClient(targetClientName);
               if (!resolved.success || !resolved.client) {
                 return {
@@ -827,8 +1155,15 @@ export async function POST(request: Request) {
                   suggestions: resolved.suggestions?.map(c => c.name),
                 };
               }
+              targetClientId = resolved.client.id;
+              resolvedClientName = resolved.client.name;
+            }
+            if (!targetClientId) {
+              return { success: false, error: 'Kein Client angegeben. Bitte gib den Client-Namen an.' };
+            }
 
-              const contacts = await listDbContacts(resolved.client.id);
+            try {
+              const contacts = await listDbContacts(targetClientId);
               const normalizedSearch = searchName.toLowerCase();
               const match = contacts.find(c =>
                 c.name.toLowerCase().includes(normalizedSearch) ||
@@ -838,7 +1173,7 @@ export async function POST(request: Request) {
               if (!match) {
                 return {
                   success: false,
-                  error: `Kontakt "${searchName}" nicht gefunden bei ${resolved.client.name}.`,
+                  error: `Kontakt "${searchName}" nicht gefunden.`,
                   availableContacts: contacts.map(c => ({ name: c.name, role: c.role })),
                 };
               }
@@ -846,12 +1181,12 @@ export async function POST(request: Request) {
               await deleteDbContact(match.id);
 
               // Log: ORION deleted contact
-              logAgentAction({ clientId: resolved.client.id, agent: 'coordinator', type: 'tool_result', toolName: 'delete_contact', content: `Kontakt "${match.name}" gelöscht` });
+              logAgentAction({ clientId: targetClientId, agent: 'coordinator', type: 'tool_result', toolName: 'delete_contact', content: `Kontakt "${match.name}" gelöscht` });
 
               return {
                 success: true,
                 deletedContact: { name: match.name, role: match.role },
-                clientName: resolved.client.name,
+                clientName: resolvedClientName,
                 clientDataChanged: true,
                 remainingContacts: contacts.length - 1,
               };
@@ -859,6 +1194,67 @@ export async function POST(request: Request) {
               return {
                 success: false,
                 error: error instanceof Error ? error.message : 'Kontakt konnte nicht gelöscht werden',
+              };
+            }
+          },
+        },
+
+        query_contacts: {
+          description: 'Ruft alle Ansprechpartner und Teilnehmer eines Clients ab. Gruppiert nach Typ (Ansprechpartner vs. Workshop-Teilnehmer). Nutze wenn der Berater nach Kontakten fragt oder eine Übersicht braucht.',
+          inputSchema: z.object({
+            clientName: z.string().optional().describe('Client-Name (fuzzy match). Falls leer, wird der aktuelle Client-Kontext verwendet.'),
+          }),
+          execute: async ({ clientName: targetClientName }: {
+            clientName?: string;
+          }) => {
+            let targetClientId = clientId;
+            if (targetClientName) {
+              const resolved = await resolveClient(targetClientName);
+              if (!resolved.success || !resolved.client) {
+                return {
+                  success: false,
+                  error: resolved.error || 'Client nicht gefunden',
+                  suggestions: resolved.suggestions?.map(c => c.name),
+                };
+              }
+              targetClientId = resolved.client.id;
+            }
+            if (!targetClientId) {
+              return { success: false, error: 'Kein Client angegeben. Bitte gib den Client-Namen an.' };
+            }
+
+            try {
+              const contacts = await listDbContacts(targetClientId);
+
+              const ansprechpartner = contacts.filter(c => c.contact_type === 'ansprechpartner');
+              const teilnehmer = contacts.filter(c => c.contact_type === 'teilnehmer');
+
+              return {
+                success: true,
+                totalContacts: contacts.length,
+                ansprechpartner: ansprechpartner.map(c => ({
+                  id: c.id,
+                  name: c.name,
+                  role: c.role,
+                  email: c.email,
+                  phone: c.phone,
+                  isPrimary: c.is_primary,
+                  notes: c.notes,
+                })),
+                teilnehmer: teilnehmer.map(c => ({
+                  id: c.id,
+                  name: c.name,
+                  role: c.role,
+                  email: c.email,
+                  phone: c.phone,
+                  notes: c.notes,
+                })),
+                panelControl: { type: 'navigate_tab', tab: 'profil' },
+              };
+            } catch (error) {
+              return {
+                success: false,
+                error: error instanceof Error ? error.message : 'Kontakte konnten nicht abgerufen werden',
               };
             }
           },
@@ -1016,10 +1412,26 @@ export async function POST(request: Request) {
                 const schmerzpunkteCount = findingsByDim['schmerzpunkte'] ?? 0;
                 const prozesseCount = findingsByDim['prozesse'] ?? 0;
 
+                // Build structured interviewee from identified speakers
+                const primarySpeaker = ausgangslageResult.identified_speakers?.[0] ?? null;
+                const interviewee = primarySpeaker ? {
+                  name: primarySpeaker.name,
+                  role: primarySpeaker.role,
+                  department: primarySpeaker.department,
+                  perspective: null, // Filled by backfill or future extraction
+                } : null;
+
+                // Extract topic keywords from findings dimensions
+                const topics = Object.keys(findingsByDim).filter(d => findingsByDim[d] > 0);
+
                 await updateSourceMetadata(resolvedSourceId, {
                   status: 'completed',
                   extracted_at: new Date().toISOString(),
-                  // Backward-compatible: Daten-Tab uses extraction_results to detect analyzed sources
+                  // Structured interview fields
+                  interviewee,
+                  summary: ausgangslageResult.source_summary,
+                  topics,
+                  // Backward-compatible extraction results
                   extraction_results: {
                     pain_points: schmerzpunkteCount,
                     processes: prozesseCount,
@@ -1049,7 +1461,7 @@ export async function POST(request: Request) {
                 identifiedSpeakers: ausgangslageResult.identified_speakers,
                 summary: ausgangslageResult.source_summary,
                 clientDataChanged: true,
-                panelControl: { type: 'navigate_tab', tab: 'ausgangslage' },
+                panelControl: { type: 'navigate_tab', tab: 'erkenntnisse' },
                 // ── SENTINEL verification results ──
                 verification: verificationResult ? {
                   qualityScore: verificationResult.quality_score,
@@ -1261,16 +1673,459 @@ export async function POST(request: Request) {
           },
         },
 
+        read_source: {
+          description: 'Liest den vollständigen Text einer gespeicherten Quelle (Transkript, Fragebogen, Dokument). Nutze dieses Tool wenn du den Originaltext nachschlagen musst — z.B. um Zitate zu verifizieren, Details nachzulesen oder Fragen zum Inhalt zu beantworten. Gibt den kompletten Text plus Metadaten zurück.',
+          inputSchema: z.object({
+            sourceId: z.string().describe('ID der Quelle (aus query_sources)'),
+          }),
+          execute: async ({ sourceId: targetSourceId }: { sourceId: string }) => {
+            try {
+              const source = await getSource(targetSourceId);
+              if (!source) {
+                return { success: false, error: `Quelle mit ID "${targetSourceId}" nicht gefunden.` };
+              }
+
+              const wordCount = source.content.split(/\s+/).filter(Boolean).length;
+              const metadata = source.metadata as Record<string, unknown> | null;
+
+              return {
+                success: true,
+                sourceId: source.id,
+                name: source.name,
+                type: source.type,
+                content: source.content,
+                wordCount,
+                analysisStatus: metadata?.status ?? 'not_analyzed',
+                createdAt: source.created_at,
+              };
+            } catch (error) {
+              return { success: false, error: error instanceof Error ? error.message : 'Quelle konnte nicht gelesen werden' };
+            }
+          },
+        },
+
+        // =================================================================
+        // Strategic Overview Tools (ATLAS — Cross-dimensional Synthesis)
+        // =================================================================
+
+        run_strategic_overview: {
+          description: 'Erstellt das strategische Gesamtbild mit ATLAS. Synthetisiert alle Erkenntnisse-Findings zu: Kernherausforderung, cross-dimensionale Muster, Ursache-Wirkungs-Ketten, Hebelpunkte und Handlungsfelder (Opportunity Clusters). Benötigt mindestens 5 aktive Findings. Nutze wenn genug Erkenntnisse vorliegen und der Berater das Gesamtbild anfordert oder bestätigt.',
+          inputSchema: z.object({
+            clientName: z.string().optional().describe('Client-Name (optional — nutzt Kontext-Client)'),
+            reason: z.string().describe('Kurze Begründung warum das Gesamtbild jetzt erstellt wird'),
+          }),
+          execute: async ({ clientName: targetClientName }: { clientName?: string; reason: string }) => {
+            let targetClientId = clientId;
+            if (targetClientName) {
+              const resolved = await resolveClient(targetClientName);
+              if (!resolved.success || !resolved.client) {
+                return { success: false, error: resolved.error || 'Client nicht gefunden', suggestions: resolved.suggestions?.map(c => c.name) };
+              }
+              targetClientId = resolved.client.id;
+            }
+            if (!targetClientId) {
+              return { success: false, error: 'Kein Client angegeben. Bitte gib den Client-Namen an.' };
+            }
+
+            try {
+              // Load all active findings
+              const findings = await loadFindings(targetClientId);
+              if (findings.length < 5) {
+                return {
+                  success: false,
+                  error: `Nicht genügend Findings für das strategische Gesamtbild (${findings.length}/5 Minimum). Analysiere weitere Quellen zuerst.`,
+                  currentFindings: findings.length,
+                  minimumRequired: 5,
+                };
+              }
+
+              // Log: ATLAS starts strategic overview
+              logAgentAction({ clientId: targetClientId, agent: 'synthesizer', type: 'tool_call', toolName: 'run_strategic_overview', content: `Strategisches Gesamtbild gestartet (${findings.length} Findings)` });
+
+              // Load company context + dimension summaries in parallel
+              const [client, research, dimensionSummaries] = await Promise.all([
+                getDbClient(targetClientId),
+                loadResearch(targetClientId),
+                loadDimensionSummaries(targetClientId),
+              ]);
+
+              const startTime = Date.now();
+              const result = await runStrategicOverview({
+                findings,
+                dimensionSummaries,
+                companyContext: {
+                  name: client.name,
+                  industry: client.industry,
+                },
+                research: research ? {
+                  dimensions: research.dimensions,
+                  overallSummary: research.overall_summary,
+                  detectedIndustry: research.detected_industry,
+                } : null,
+              });
+              const durationMs = Date.now() - startTime;
+
+              // Save to DB
+              const { version } = await saveStrategicOverview(targetClientId, result);
+
+              // Log: ATLAS completed strategic overview
+              logAgentAction({
+                clientId: targetClientId,
+                agent: 'synthesizer',
+                type: 'tool_result',
+                toolName: 'run_strategic_overview',
+                content: `Strategisches Gesamtbild v${version} abgeschlossen: ${result.core_challenges.length} Kernherausforderungen, ${result.strategic_tensions.length} Spannungsfelder, ${result.leverage_points.length} Hebelpunkte. Confidence: ${result.confidence}.`,
+                durationMs,
+                data: {
+                  version,
+                  coreChallenges: result.core_challenges.length,
+                  tensions: result.strategic_tensions.length,
+                  leveragePoints: result.leverage_points.length,
+                  knowledgeGaps: result.knowledge_gaps.length,
+                  confidence: result.confidence,
+                },
+              });
+
+              return {
+                success: true,
+                version,
+                coreChallenges: result.core_challenges.map((c: { statement: string }) => c.statement),
+                tensionCount: result.strategic_tensions.length,
+                tensions: result.strategic_tensions.map((t: { title: string }) => t.title),
+                leveragePointCount: result.leverage_points.length,
+                leveragePoints: result.leverage_points.map((lp: { title: string; feasibility: string }) => ({ title: lp.title, feasibility: lp.feasibility })),
+                confidence: result.confidence,
+                knowledgeGaps: result.knowledge_gaps.map((g: { gap_type: string; dimension: string; gap_description: string; recommendation: string }) => ({ type: g.gap_type, dimension: g.dimension, description: g.gap_description, recommendation: g.recommendation })),
+                methodologyNote: result.methodology_note,
+                durationMs,
+                clientDataChanged: true,
+                panelControl: { type: 'navigate_tab', tab: 'gesamtbild' },
+              };
+            } catch (error) {
+              // Log: ATLAS failed
+              logAgentAction({ clientId: targetClientId, agent: 'synthesizer', type: 'error', toolName: 'run_strategic_overview', content: error instanceof Error ? error.message : 'Strategic overview failed' });
+
+              return { success: false, error: error instanceof Error ? error.message : 'Strategisches Gesamtbild fehlgeschlagen' };
+            }
+          },
+        },
+
+        query_strategic_overview: {
+          description: 'Ruft das aktuelle strategische Gesamtbild v3 eines Clients ab: Kernherausforderungen, Spannungsfelder, Hebelpunkte und Handlungsfelder. Navigiert zum Gesamtbild-Tab.',
+          inputSchema: z.object({
+            clientName: z.string().optional().describe('Client-Name (optional — nutzt Kontext-Client)'),
+            includeDetails: z.boolean().optional().describe('Auch Tensions, Leverage Points und Knowledge Gaps mitladen (default: true)'),
+          }),
+          execute: async ({ clientName: queryClientName, includeDetails }: { clientName?: string; includeDetails?: boolean }) => {
+            let targetClientId = clientId;
+            if (queryClientName) {
+              const resolved = await resolveClient(queryClientName);
+              if (!resolved.success || !resolved.client) {
+                return { success: false, error: resolved.error || 'Client nicht gefunden', suggestions: resolved.suggestions?.map(c => c.name) };
+              }
+              targetClientId = resolved.client.id;
+            }
+            if (!targetClientId) {
+              return { success: false, error: 'Kein Client angegeben.' };
+            }
+
+            try {
+              const overview = await loadStrategicOverview(targetClientId);
+              if (!overview) {
+                const findings = await loadFindings(targetClientId);
+                return {
+                  success: true,
+                  hasOverview: false,
+                  findingsAvailable: findings.length,
+                  canRunOverview: findings.length >= 5,
+                  message: findings.length >= 5
+                    ? `Kein Gesamtbild vorhanden, aber ${findings.length} Findings verfügbar. Soll ich ATLAS beauftragen?`
+                    : `Kein Gesamtbild vorhanden. Erst ${findings.length}/5 Findings — analysiere weitere Quellen.`,
+                };
+              }
+
+              const hasNewerFindings = await hasFindingsNewerThanOverview(targetClientId);
+              const showDetails = includeDetails !== false;
+
+              const result: Record<string, unknown> = {
+                success: true,
+                hasOverview: true,
+                version: overview.version,
+                confidence: overview.confidence,
+                isOutdated: hasNewerFindings,
+                coreChallenges: overview.core_challenges.map(c => ({
+                  statement: c.statement,
+                  elaboration: c.elaboration,
+                })),
+                internalAssessment: overview.internal_assessment,
+                maturityProfile: overview.maturity_profile,
+                marketContext: overview.market_context,
+                handlungsfelder: overview.opportunity_clusters.map(oc => ({
+                  id: oc.id,
+                  title: oc.title,
+                  priority: oc.priority,
+                  executiveSummary: oc.executive_summary,
+                  soWhat: oc.so_what,
+                  measureTypes: oc.suggested_measure_types,
+                  status: oc.status,
+                  consultantNote: oc.consultant_note,
+                })),
+                knowledgeGaps: overview.knowledge_gaps.filter(g => !g.resolved).map(g => ({
+                  id: g.id,
+                  type: g.gap_type,
+                  dimension: g.dimension,
+                  description: g.gap_description,
+                  recommendation: g.recommendation,
+                })),
+                methodologyNote: overview.methodology_note,
+              };
+
+              if (showDetails) {
+                result.tensions = overview.strategic_tensions.map(t => ({
+                  title: t.title,
+                  description: t.description,
+                  whyBlocking: t.why_blocking,
+                }));
+                result.leveragePoints = overview.leverage_points.map(lp => ({
+                  title: lp.title,
+                  description: lp.description,
+                  multiplierEffect: lp.multiplier_effect,
+                  feasibility: lp.feasibility,
+                }));
+              }
+
+              if (hasNewerFindings) {
+                result.outdatedWarning = 'Es gibt neuere Findings seit dem letzten Gesamtbild. Eine Aktualisierung mit run_strategic_overview wird empfohlen.';
+              }
+
+              return {
+                ...result,
+                panelControl: { type: 'navigate_tab', tab: 'gesamtbild' },
+              };
+            } catch (error) {
+              return { success: false, error: error instanceof Error ? error.message : 'Gesamtbild-Abfrage fehlgeschlagen' };
+            }
+          },
+        },
+
+        // =================================================================
+        // Strategy Tools (COMPASS)
+        // =================================================================
+
+        run_strategy: {
+          description: 'Erstellt die vollständige Strategie mit COMPASS. Synthetisiert das Gesamtbild (ATLAS) zu: Strategische These, Zielbild, Handlungsfelder (P1/P2/P3), Top 5 Empfehlungen, Detail pro Handlungsfeld, Connection Matrix und Szenarien. Benötigt ein vorhandenes Gesamtbild (ATLAS). Nutze wenn der Berater die Strategie anfordert oder bestätigt.',
+          inputSchema: z.object({
+            clientName: z.string().optional().describe('Client-Name (optional — nutzt Kontext-Client)'),
+            reason: z.string().describe('Kurze Begründung warum die Strategie jetzt erstellt wird'),
+          }),
+          execute: async ({ clientName: targetClientName }: { clientName?: string; reason: string }) => {
+            let targetClientId = clientId;
+            if (targetClientName) {
+              const resolved = await resolveClient(targetClientName);
+              if (!resolved.success || !resolved.client) {
+                return { success: false, error: resolved.error || 'Client nicht gefunden', suggestions: resolved.suggestions?.map(c => c.name) };
+              }
+              targetClientId = resolved.client.id;
+            }
+            if (!targetClientId) {
+              return { success: false, error: 'Kein Client angegeben. Bitte gib den Client-Namen an.' };
+            }
+
+            try {
+              // Check prerequisite: ATLAS Gesamtbild must exist
+              const overview = await loadStrategicOverview(targetClientId);
+              if (!overview) {
+                return {
+                  success: false,
+                  error: 'Kein Gesamtbild vorhanden. ATLAS muss zuerst das Gesamtbild erstellen (run_strategic_overview).',
+                };
+              }
+
+              // Log: COMPASS starts strategy
+              logAgentAction({ clientId: targetClientId, agent: 'strategist', type: 'tool_call', toolName: 'run_strategy', content: `Strategie-Entwicklung gestartet (Gesamtbild v${overview.version}, ${overview.leverage_points.length} Hebelpunkte)` });
+
+              // Load full context in parallel
+              const [findings, client, research] = await Promise.all([
+                loadFindings(targetClientId),
+                getDbClient(targetClientId),
+                loadResearch(targetClientId),
+              ]);
+
+              const startTime = Date.now();
+              const result = await runStrategy({
+                overview,
+                findings,
+                companyContext: {
+                  name: client.name,
+                  industry: client.industry,
+                },
+                research: research ? {
+                  dimensions: research.dimensions,
+                  overallSummary: research.overall_summary,
+                  detectedIndustry: research.detected_industry,
+                } : null,
+              });
+              const durationMs = Date.now() - startTime;
+
+              // Save to DB (v3)
+              const { version } = await saveStrategyV3Result(targetClientId, result);
+
+              // Log: COMPASS completed
+              logAgentAction({
+                clientId: targetClientId,
+                agent: 'strategist',
+                type: 'tool_result',
+                toolName: 'run_strategy',
+                content: `Strategie v${version} (4-Bewegungen) abgeschlossen: "${result.these.central_thesis.slice(0, 100)}..." ${result.initiativen.initiatives.length} Initiativen. Confidence: ${result.konfidenz.overall_confidence}.`,
+                durationMs,
+                data: {
+                  version,
+                  initiatives: result.initiativen.initiatives.length,
+                  confidence: result.konfidenz.overall_confidence,
+                },
+              });
+
+              return {
+                success: true,
+                version,
+                centralThesis: result.these.central_thesis,
+                kiPositioning: result.these.ki_positioning,
+                initiatives: result.initiativen.initiatives.map((init) => ({ rank: init.rank, title: init.title, ki_type: init.ki_type, quick_win: init.quick_win })),
+                confidence: result.konfidenz.overall_confidence,
+                knowledgeGaps: result.konfidenz.knowledge_gaps_actionable.length,
+                humanReviewMarkers: result.konfidenz.human_review_markers.length,
+                durationMs,
+                clientDataChanged: true,
+                panelControl: { type: 'navigate_tab', tab: 'strategie' },
+              };
+            } catch (error) {
+              // Log: COMPASS failed
+              logAgentAction({ clientId: targetClientId, agent: 'strategist', type: 'error', toolName: 'run_strategy', content: error instanceof Error ? error.message : 'Strategy generation failed' });
+
+              return { success: false, error: error instanceof Error ? error.message : 'Strategie-Entwicklung fehlgeschlagen' };
+            }
+          },
+        },
+
+        query_strategy: {
+          description: 'Ruft die aktuelle Strategie eines Clients ab: 4-Bewegungen (These, Logik, Initiativen, Konfidenz). Navigiert zum Strategie-Tab.',
+          inputSchema: z.object({
+            clientName: z.string().optional().describe('Client-Name (optional — nutzt Kontext-Client)'),
+          }),
+          execute: async ({ clientName: queryClientName }: { clientName?: string }) => {
+            let targetClientId = clientId;
+            if (queryClientName) {
+              const resolved = await resolveClient(queryClientName);
+              if (!resolved.success || !resolved.client) {
+                return { success: false, error: resolved.error || 'Client nicht gefunden', suggestions: resolved.suggestions?.map(c => c.name) };
+              }
+              targetClientId = resolved.client.id;
+            }
+            if (!targetClientId) {
+              return { success: false, error: 'Kein Client angegeben.' };
+            }
+
+            try {
+              const strategy = await loadStrategyResult(targetClientId);
+              if (!strategy) {
+                // Check if Gesamtbild exists to give helpful suggestion
+                const overview = await loadStrategicOverview(targetClientId);
+                return {
+                  success: true,
+                  hasStrategy: false,
+                  hasOverview: !!overview,
+                  message: overview
+                    ? 'Keine Strategie vorhanden, aber Gesamtbild existiert. Soll ich COMPASS beauftragen die Strategie zu entwickeln?'
+                    : 'Weder Strategie noch Gesamtbild vorhanden. Zuerst muss ATLAS das Gesamtbild erstellen.',
+                };
+              }
+
+              const isOutdated = await hasOverviewNewerThanStrategy(targetClientId);
+
+              let result: Record<string, unknown>;
+
+              if (isV3StrategyData(strategy)) {
+                // v3: 4-Bewegungen
+                const v3 = reconstructV3FromDb(strategy, strategy.action_fields);
+                result = {
+                  success: true,
+                  hasStrategy: true,
+                  version: strategy.version,
+                  isOutdated,
+                  format: '4-Bewegungen',
+                  centralThesis: v3.these.central_thesis,
+                  kiPositioning: v3.these.ki_positioning,
+                  kiRolle: v3.these.ki_rolle,
+                  viaNegativa: v3.these.via_negativa.map(vn => vn.what_not),
+                  competitiveContext: v3.logik.competitive_context,
+                  maturityBand: v3.logik.maturity_assessment.maturity_band,
+                  maturityLevel: v3.logik.maturity_assessment.average_level,
+                  initiatives: v3.initiativen.initiatives.map(init => ({
+                    rank: init.rank,
+                    title: init.title,
+                    ki_type: init.ki_type,
+                    quick_win: init.quick_win,
+                    confidence: init.confidence_band,
+                  })),
+                  confidence: v3.konfidenz.overall_confidence,
+                  knowledgeGaps: v3.konfidenz.knowledge_gaps_actionable.length,
+                  humanReviewMarkers: v3.konfidenz.human_review_markers.length,
+                  methodologyNote: v3.konfidenz.methodology_note,
+                };
+              } else {
+                // v2 legacy
+                result = {
+                  success: true,
+                  hasStrategy: true,
+                  version: strategy.version,
+                  confidence: strategy.confidence,
+                  isOutdated,
+                  thesis: strategy.thesis,
+                  vision: strategy.vision,
+                  actionFields: strategy.action_fields.map(f => ({
+                    title: f.title,
+                    priority: f.priority,
+                    so_what: f.so_what,
+                    measureCount: f.measures.length,
+                    consultantNote: f.consultant_note,
+                  })),
+                  top5: (strategy.top5 as Array<{ rank: number; title: string; quick_win: boolean; type?: string; confidence_band: string }>).map(r => ({
+                    rank: r.rank,
+                    title: r.title,
+                    quick_win: r.quick_win,
+                    type: r.type,
+                    confidence: r.confidence_band,
+                  })),
+                  scenarioCount: (strategy.scenarios as unknown[])?.length ?? 0,
+                  riskCount: (strategy.connection_matrix as { strategic_risks?: unknown[] })?.strategic_risks?.length ?? 0,
+                  methodologyNote: strategy.methodology_note,
+                };
+              }
+
+              if (isOutdated) {
+                result.outdatedWarning = 'Das Gesamtbild wurde seit der letzten Strategie aktualisiert. Eine Neuberechnung mit run_strategy wird empfohlen.';
+              }
+
+              return {
+                ...result,
+                panelControl: { type: 'navigate_tab', tab: 'strategie' },
+              };
+            } catch (error) {
+              return { success: false, error: error instanceof Error ? error.message : 'Strategie-Abfrage fehlgeschlagen' };
+            }
+          },
+        },
+
         control_panel: {
           description: 'Steuert das UI — navigiert zu Clients, wechselt Tabs, oder hebt Elemente hervor. Nutze dieses Tool wenn der Nutzer etwas sehen oder irgendwohin navigieren möchte.',
           inputSchema: z.object({
             action: z.enum(['navigate_to_client', 'navigate_tab', 'highlight_item', 'show_overview', 'go_to_dashboard']).describe('Die auszuführende Aktion'),
             clientName: z.string().optional().describe('Name des Clients für navigate_to_client'),
-            tab: z.enum(['übersicht', 'profil', 'ausgangslage', 'handlungsfelder', 'roadmap', 'daten', 'artefakte']).optional().describe('Ziel-Tab für navigate_tab'),
+            tab: z.enum(['übersicht', 'profil', 'erkenntnisse', 'gesamtbild', 'strategie', 'roadmap', 'daten', 'artefakte']).optional().describe('Ziel-Tab für navigate_tab'),
             itemId: z.string().optional().describe('ID des Elements für highlight_item'),
             itemType: z.enum(['painpoint', 'process', 'opportunity', 'usecase', 'theme', 'source']).optional().describe('Typ des Elements für highlight_item'),
           }),
-          execute: async ({ action, clientName: targetClientName, tab, itemId, itemType }) => {
+          execute: async ({ action, clientName: targetClientName, tab, itemId, itemType }: { action: string; clientName?: string; tab?: string; itemId?: string; itemType?: string }) => {
             // Build the panel control event
             let panelControl: Record<string, unknown>;
 
@@ -1328,7 +2183,20 @@ export async function POST(request: Request) {
             };
           },
         },
-      },
+      };
+
+    // Filter tools for specialist agents
+    const allowedToolNames = isSpecialistChat ? SPECIALIST_TOOLS[activeAgentId] : null;
+    const tools = allowedToolNames
+      ? Object.fromEntries(Object.entries(allTools).filter(([name]) => allowedToolNames.includes(name)))
+      : allTools;
+
+    const result = streamText({
+      model: anthropic(CLAUDE_MODEL),
+      system: systemPrompt,
+      messages: modelMessages,
+      stopWhen: stepCountIs(5),
+      tools,
       onFinish: async ({ text }) => {
         if (text && (hasClientContext || hasSessionContext)) {
           saveMessage({
@@ -1336,7 +2204,7 @@ export async function POST(request: Request) {
             session_id: hasSessionContext ? sessionId : undefined,
             role: 'assistant',
             content: text,
-            agent_identity: 'coordinator',
+            agent_identity: activeAgentId,
           }).catch((err) => console.error('Failed to save assistant message:', err));
         }
       },

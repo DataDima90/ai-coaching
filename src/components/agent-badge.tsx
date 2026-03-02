@@ -6,10 +6,12 @@ import {
   ScanSearch,
   Globe,
   ShieldCheck,
+  Map,
+  Compass,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-// Theme classes for all 5 agents (v3: COMPASS merged into PRISM, ATLAS deferred)
+// Theme classes for all 6 agents (v3: ATLAS=synthesizer, COMPASS=strategist)
 export const AGENT_THEME_CLASSES: Record<AgentId, {
   text: string;
   border: string;
@@ -60,6 +62,26 @@ export const AGENT_THEME_CLASSES: Record<AgentId, {
     avatarRing: 'ring-rose-500/20',
     glowColor: 'shadow-rose-500/25',
   },
+  synthesizer: {
+    text: 'text-emerald-600 dark:text-emerald-400',
+    border: 'border-emerald-500/30',
+    dot: 'bg-emerald-600 dark:bg-emerald-400',
+    bg: 'bg-emerald-500/10',
+    gradient: 'from-emerald-500/20 to-emerald-500/5',
+    avatarBg: 'bg-gradient-to-br from-emerald-500/25 to-emerald-500/10',
+    avatarRing: 'ring-emerald-500/20',
+    glowColor: 'shadow-emerald-500/25',
+  },
+  strategist: {
+    text: 'text-amber-600 dark:text-amber-400',
+    border: 'border-amber-500/30',
+    dot: 'bg-amber-600 dark:bg-amber-400',
+    bg: 'bg-amber-500/10',
+    gradient: 'from-amber-500/20 to-amber-500/5',
+    avatarBg: 'bg-gradient-to-br from-amber-500/25 to-amber-500/10',
+    avatarRing: 'ring-amber-500/20',
+    glowColor: 'shadow-amber-500/25',
+  },
 };
 
 // Agent persona names
@@ -68,6 +90,8 @@ const AGENT_NAMES: Record<AgentId, string> = {
   researcher: 'VEGA',
   analyst: 'SCOUT',
   verifier: 'SENTINEL',
+  synthesizer: 'ATLAS',
+  strategist: 'COMPASS',
 };
 
 // Agent role labels (short)
@@ -76,6 +100,8 @@ const AGENT_ROLES: Record<AgentId, string> = {
   researcher: 'Rechercheur',
   analyst: 'Analyst',
   verifier: 'Verifizierer',
+  synthesizer: 'Synthesizer',
+  strategist: 'Stratege',
 };
 
 // Agent Lucide icons
@@ -84,6 +110,8 @@ const AGENT_ICONS: Record<AgentId, React.ComponentType<{ className?: string; siz
   researcher: Globe,
   analyst: ScanSearch,
   verifier: ShieldCheck,
+  synthesizer: Map,
+  strategist: Compass,
 };
 
 interface AgentBadgeProps {

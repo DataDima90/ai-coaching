@@ -1,12 +1,12 @@
 'use client';
 
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { ClientSource } from '@/types/sources';
+import { ClientSourceSummary } from '@/types/sources';
+import type { InterviewSpeaker } from '@/types/sources';
 import { PanelTab } from '@/types/panel-control';
 import { ClientResearch } from '@/types/research';
 import { useAppShell } from '@/components/app-shell';
 import { ProfilSection } from '@/components/profil-section';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -16,19 +16,22 @@ import {
   ChevronDown, ChevronUp, Sparkles, Target, TrendingUp,
   Users, Mic, ClipboardList, Globe, File, Trash2, MessageSquare, Plus,
   ArrowRight, AlertTriangle, Info, Shield, Brain, ExternalLink,
-  ClipboardCheck, FolderOpen,
+  ClipboardCheck, FolderOpen, Compass,
 } from 'lucide-react';
 import { InlineSourceInput } from '@/components/inline-source-input';
 import { AusgangslageFindingsView } from '@/components/ausgangslage-findings';
+import { HandlungsfelderSection } from '@/components/handlungsfelder-section';
+import { GesamtbildSection } from '@/components/gesamtbild-section';
 
 // ─── Tab types ────────────────────────────────────────────
 
-// v3 Information Architecture — Consulting funnel tabs
+// v3 Information Architecture — Consulting funnel tabs (2026-02-18)
 type Section =
   | 'übersicht'
   | 'profil'
-  | 'ausgangslage'
-  | 'handlungsfelder'
+  | 'erkenntnisse'
+  | 'gesamtbild'
+  | 'strategie'
   | 'roadmap'
   | 'daten'
   | 'artefakte';
@@ -49,8 +52,9 @@ const NAV_SECTIONS: NavItem[][] = [
     { id: 'profil', label: 'Profil', icon: Building2 },
   ],
   [
-    { id: 'ausgangslage', label: 'Ausgangslage', icon: ClipboardCheck },
-    { id: 'handlungsfelder', label: 'Handlungsfelder', icon: Lightbulb },
+    { id: 'erkenntnisse', label: 'Erkenntnisse', icon: ClipboardCheck },
+    { id: 'gesamtbild', label: 'Gesamtbild', icon: Compass },
+    { id: 'strategie', label: 'Strategie', icon: Lightbulb },
     { id: 'roadmap', label: 'Roadmap', icon: Map },
   ],
   [
@@ -65,7 +69,7 @@ export interface ResultsPanelProps {
   clientId: string;
   clientName: string;
   clientIndustry: string | null;
-  sources: ClientSource[];
+  sources: ClientSourceSummary[];
   onSourcesChange?: () => void;
   research: ClientResearch | null;
 }
@@ -103,8 +107,9 @@ export function ResultsPanel({ clientId, clientName, clientIndustry, sources, on
   function isTabDisabled(id: Section): boolean {
     switch (id) {
       case 'profil': return !research || research.status !== 'completed';
-      case 'ausgangslage': return false; // Always accessible — findings may exist
-      case 'handlungsfelder': return true; // Future: will show recommendations
+      case 'erkenntnisse': return false; // Always accessible — findings may exist
+      case 'gesamtbild': return false; // ATLAS strategic synthesis
+      case 'strategie': return false; // Handlungsfelder + Maßnahmen + Bewertungen
       case 'roadmap': return true;
       case 'artefakte': return true;
       case 'daten': return false;
@@ -245,16 +250,19 @@ export function ResultsPanel({ clientId, clientName, clientIndustry, sources, on
               <ProfilSection research={research} clientName={clientName} clientId={clientId} />
             </TabLayout>
           )}
-          {activeSection === 'ausgangslage' && (
-            <TabLayout title="Ausgangslage" subtitle="Wo stehen sie heute?" icon={ClipboardCheck}>
-              <AusgangslageSection clientId={clientId} />
+          {activeSection === 'erkenntnisse' && (
+            <TabLayout title="Erkenntnisse" subtitle="Was haben wir herausgefunden?" icon={ClipboardCheck}>
+              <ErkenntnisseSection clientId={clientId} />
             </TabLayout>
           )}
-          {activeSection === 'handlungsfelder' && (
-            <TabLayout title="Handlungsfelder" subtitle="Wo handeln und was tun?" icon={Lightbulb}>
-              <PlaceholderSection
-                message="Handlungsfelder werden in Workshop 1 erarbeitet. Hier erscheinen konkrete Massnahmen und Empfehlungen basierend auf der Ausgangslage."
-              />
+          {activeSection === 'gesamtbild' && (
+            <TabLayout title="Gesamtbild" subtitle="Was bedeutet das strategisch?" icon={Compass}>
+              <GesamtbildSection clientId={clientId} />
+            </TabLayout>
+          )}
+          {activeSection === 'strategie' && (
+            <TabLayout title="Strategie" subtitle="Was empfehlen wir?" icon={Lightbulb}>
+              <HandlungsfelderSection clientId={clientId} />
             </TabLayout>
           )}
           {activeSection === 'roadmap' && (
@@ -290,12 +298,39 @@ function ÜbersichtSection({
   onNavigate,
 }: {
   clientId: string;
-  sources: ClientSource[];
+  sources: ClientSourceSummary[];
   research: ClientResearch | null;
   onNavigate: (id: Section) => void;
 }) {
   const hasCompletedResearch = research?.status === 'completed';
   const hasAnyResults = hasCompletedResearch || sources.length > 0;
+  const { panelState } = useAppShell();
+
+  // Load strategic overview summary for Kernherausforderung
+  const [overviewSummary, setOverviewSummary] = useState<{
+    coreChallenge: string;
+    handlungsfelderCount: number;
+    confidence: string;
+    isOutdated: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    fetch(`/api/clients/${clientId}/strategic-overview`)
+      .then(res => res.ok ? res.json() : null)
+      .then(data => {
+        if (data?.hasOverview && data.overview) {
+          setOverviewSummary({
+            coreChallenge: data.overview.core_challenge_statement,
+            handlungsfelderCount: data.overview.opportunity_clusters?.length ?? 0,
+            confidence: data.overview.confidence,
+            isOutdated: data.isOutdated ?? false,
+          });
+        } else {
+          setOverviewSummary(null);
+        }
+      })
+      .catch(() => setOverviewSummary(null));
+  }, [clientId, panelState.dataVersion]);
 
   // ── Derived: Milestone ──
   const milestone = hasCompletedResearch
@@ -313,7 +348,7 @@ function ÜbersichtSection({
   // ── Derived: Next Action ──
   const nextAction = useMemo(() => {
     if (sources.length === 0) return null;
-    return { label: 'Ausgangslage ansehen', tab: 'ausgangslage' as Section };
+    return { label: 'Erkenntnisse ansehen', tab: 'erkenntnisse' as Section };
   }, [sources]);
 
   // ── Derived: Source Quality ──
@@ -389,6 +424,34 @@ function ÜbersichtSection({
           <p className="text-sm text-muted-foreground/40 italic">
             Noch kein Lagebericht verfügbar. Starte eine Analyse, um eine Zusammenfassung zu erhalten.
           </p>
+        )}
+
+        {/* Kernherausforderung (from ATLAS strategic overview) */}
+        {overviewSummary && (
+          <button
+            onClick={() => onNavigate('gesamtbild')}
+            className="w-full rounded-xl border border-primary/15 bg-gradient-to-br from-primary/5 via-transparent to-transparent p-4 text-left hover:border-primary/25 transition-all group"
+          >
+            <div className="flex items-center gap-2 mb-2">
+              <Target size={12} className="text-primary" />
+              <span className="text-[10px] font-semibold text-primary uppercase tracking-wide">Kernherausforderung</span>
+              {overviewSummary.isOutdated && (
+                <AlertTriangle size={10} className="text-amber-500 ml-1" />
+              )}
+              <ArrowRight size={11} className="ml-auto text-primary/0 group-hover:text-primary/60 transition-colors" />
+            </div>
+            <p className="text-sm font-medium text-foreground/90 leading-relaxed">{overviewSummary.coreChallenge}</p>
+            <div className="flex items-center gap-3 mt-2 text-[10px] text-muted-foreground/50">
+              <span>{overviewSummary.handlungsfelderCount} Handlungsfelder identifiziert</span>
+              <span className="flex items-center gap-1">
+                <span className={`w-1.5 h-1.5 rounded-full ${
+                  overviewSummary.confidence === 'high' ? 'bg-green-500' :
+                  overviewSummary.confidence === 'medium' ? 'bg-amber-500' : 'bg-red-500'
+                }`} />
+                {overviewSummary.confidence === 'high' ? 'Hohe' : overviewSummary.confidence === 'medium' ? 'Mittlere' : 'Niedrige'} Konfidenz
+              </span>
+            </div>
+          </button>
         )}
 
         {/* Status-Leiste */}
@@ -556,7 +619,7 @@ function DepartmentStatsSection({
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => onNavigate('ausgangslage')}
+            onClick={() => onNavigate('erkenntnisse')}
             className="text-[10px] h-6 text-muted-foreground hover:text-foreground"
           >
             Alle {total} Erkenntnisse
@@ -644,9 +707,9 @@ function BeraterNotiz({ clientId }: { clientId: string }) {
 
 // ProfilSection is now imported from @/components/profil-section
 
-// ─── Tab 3: Ausgangslage (Dual Mode) ─────────────────────
+// ─── Tab 3: Erkenntnisse (Findings per Dimension) ─────────────────────
 
-function AusgangslageSection({ clientId }: { clientId: string }) {
+function ErkenntnisseSection({ clientId }: { clientId: string }) {
   return <AusgangslageFindingsView clientId={clientId} />;
 }
 
@@ -680,9 +743,9 @@ const SOURCE_TYPE_CONFIG: Record<string, {
     iconColor: 'text-blue-500 dark:text-blue-400',
   },
   research: {
-    label: 'Research',
-    labelPlural: 'Research',
-    chatLabel: 'Recherche-Dokument',
+    label: 'Website',
+    labelPlural: 'Websites',
+    chatLabel: 'Recherche-Quelle',
     placeholder: 'Recherche hier einfügen oder Datei ablegen...',
     color: 'bg-green-500/10 text-green-600 dark:text-green-400 border-green-500/20',
     icon: Globe,
@@ -711,9 +774,30 @@ const SOURCE_TYPE_CONFIG: Record<string, {
 // Stable display order for source type groups
 const SOURCE_TYPE_ORDER: string[] = ['transcript', 'questionnaire', 'research', 'document', 'other'];
 
-function DatenSection({ sources, clientId, clientName, onSourcesChange }: { sources: ClientSource[]; clientId: string; clientName: string; onSourcesChange?: () => void }) {
-  // Group sources by type
-  const grouped: Record<string, ClientSource[]> = {};
+// ─── Constants ──
+
+const PERSPECTIVE_LABELS: Record<string, string> = {
+  operativ: 'Operativ',
+  strategisch: 'Strategisch',
+  technisch: 'Technisch',
+  kaufmännisch: 'Kaufmännisch',
+};
+
+const DIMENSION_LABELS: Record<string, string> = {
+  schmerzpunkte: 'Schmerzpunkte',
+  prozesse: 'Prozesse',
+  technologie: 'Technologie',
+  erwartungen: 'Erwartungen',
+  organisation: 'Organisation',
+  strategie: 'Strategie',
+  daten: 'Daten',
+  rahmenbedingungen: 'Rahmenbedingungen',
+};
+
+// ─── DatenSection ──
+
+function DatenSection({ sources, clientId, clientName, onSourcesChange }: { sources: ClientSourceSummary[]; clientId: string; clientName: string; onSourcesChange?: () => void }) {
+  const grouped: Record<string, ClientSourceSummary[]> = {};
   for (const source of sources) {
     if (!grouped[source.type]) grouped[source.type] = [];
     grouped[source.type].push(source);
@@ -721,7 +805,7 @@ function DatenSection({ sources, clientId, clientName, onSourcesChange }: { sour
 
   return (
     <div className="space-y-6">
-      {/* Summary stats */}
+      {/* Summary chips */}
       <div>
         {sources.length === 0 ? (
           <div className="flex items-start gap-3 mt-3 p-3 rounded-xl bg-primary/5 border border-primary/10">
@@ -731,7 +815,7 @@ function DatenSection({ sources, clientId, clientName, onSourcesChange }: { sour
             </p>
           </div>
         ) : (
-          <div className="flex flex-wrap gap-3 mt-3">
+          <div className="flex flex-wrap gap-2 mt-3">
             {SOURCE_TYPE_ORDER.filter((type) => grouped[type]).map((type) => {
               const config = SOURCE_TYPE_CONFIG[type] ?? SOURCE_TYPE_CONFIG.other;
               const count = grouped[type].length;
@@ -747,7 +831,7 @@ function DatenSection({ sources, clientId, clientName, onSourcesChange }: { sour
         )}
       </div>
 
-      {/* ALL source type groups — always show all 5 */}
+      {/* Source type groups */}
       {SOURCE_TYPE_ORDER.map((type) => (
         <SourceTypeGroup
           key={type}
@@ -762,7 +846,9 @@ function DatenSection({ sources, clientId, clientName, onSourcesChange }: { sour
   );
 }
 
-function SourceTypeGroup({ type, sources, clientId, clientName, onSourcesChange }: { type: string; sources: ClientSource[]; clientId: string; clientName: string; onSourcesChange?: () => void }) {
+// ─── SourceTypeGroup ──
+
+function SourceTypeGroup({ type, sources, clientId, clientName, onSourcesChange }: { type: string; sources: ClientSourceSummary[]; clientId: string; clientName: string; onSourcesChange?: () => void }) {
   const [showInlineInput, setShowInlineInput] = useState(false);
   const config = SOURCE_TYPE_CONFIG[type] ?? SOURCE_TYPE_CONFIG.other;
   const Icon = config.icon;
@@ -771,13 +857,12 @@ function SourceTypeGroup({ type, sources, clientId, clientName, onSourcesChange 
   return (
     <div>
       {/* Section header */}
-      <div className="flex items-center gap-2 mb-3">
+      <div className="flex items-center gap-2 mb-2">
         <Icon size={14} className={config.iconColor} />
         <h3 className="text-sm font-medium text-foreground/80">
           {isEmpty ? config.label : (sources.length === 1 ? config.label : config.labelPlural)}
         </h3>
         <span className="text-xs text-muted-foreground">({sources.length})</span>
-        {/* Add button when sources already exist */}
         {!isEmpty && !showInlineInput && (
           <button
             onClick={() => setShowInlineInput(true)}
@@ -789,16 +874,16 @@ function SourceTypeGroup({ type, sources, clientId, clientName, onSourcesChange 
         )}
       </div>
 
-      {/* Source cards */}
+      {/* Source cards — uniform grid */}
       {!isEmpty && (
-        <div className="space-y-3 ml-0.5">
+        <div className="space-y-2">
           {sources.map((source) => (
             <SourceCard key={source.id} source={source} clientId={clientId} onDeleted={onSourcesChange} />
           ))}
         </div>
       )}
 
-      {/* Inline input (expanded) */}
+      {/* Inline input */}
       {showInlineInput && (
         <div className={!isEmpty ? 'mt-3' : undefined}>
           <InlineSourceInput
@@ -811,7 +896,7 @@ function SourceTypeGroup({ type, sources, clientId, clientName, onSourcesChange 
         </div>
       )}
 
-      {/* Empty state — clickable card to open inline input */}
+      {/* Empty state */}
       {isEmpty && !showInlineInput && (
         <button
           onClick={() => setShowInlineInput(true)}
@@ -829,19 +914,40 @@ function SourceTypeGroup({ type, sources, clientId, clientName, onSourcesChange 
   );
 }
 
-function SourceCard({ source, clientId, onDeleted }: { source: ClientSource; clientId: string; onDeleted?: () => void }) {
+// ─── SourceCard (unified card component for all source types) ──
+
+function SourceCard({ source, clientId, onDeleted }: { source: ClientSourceSummary; clientId: string; onDeleted?: () => void }) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  const lines = source.content.split('\n');
-  const previewLines = 6;
-  const preview = lines.slice(0, previewLines).join('\n');
+  const [rawContent, setRawContent] = useState<string | null>(null);
+  const [isLoadingContent, setIsLoadingContent] = useState(false);
+  const [showRawContent, setShowRawContent] = useState(false);
 
-  const meta = source.metadata;
+  const meta = source.metadata ?? {};
   const config = SOURCE_TYPE_CONFIG[source.type] ?? SOURCE_TYPE_CONFIG.other;
   const TypeIcon = config.icon;
-  const status = meta?.status as string | undefined;
+  const status = meta.status as string | undefined;
   const isAnalyzing = status === 'analyzing';
+  const isCompleted = status === 'completed';
+
+  // Transcript fields
+  const interviewee = meta.interviewee as InterviewSpeaker | null | undefined;
+  const interviewDate = meta.interview_date as string | undefined;
+  const duration = meta.estimated_duration_minutes as number | undefined;
+  const explicitDuration = meta.explicit_duration as string | undefined;
+  const lang = meta.language as string | undefined;
+  const summary = meta.summary as string | undefined;
+  const ausgangslage = meta.ausgangslage_results as { total_findings: number; by_dimension: Record<string, number> } | undefined;
+  const interviewer = meta.interviewer as string | undefined;
+
+  // Research fields
+  const url = (meta.url ?? meta.source_url) as string | undefined;
+  const hostname = url ? (() => { try { return new URL(url).hostname.replace('www.', ''); } catch { return null; } })() : null;
+  const researchSummary = meta.summary as string | undefined;
+
+  // Questionnaire fields
+  const respondent = meta.respondent as string | undefined;
 
   const handleDelete = async () => {
     setIsDeleting(true);
@@ -855,154 +961,207 @@ function SourceCard({ source, clientId, onDeleted }: { source: ClientSource; cli
     }
   };
 
+  const handleShowRawContent = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (rawContent) { setShowRawContent(!showRawContent); return; }
+    setIsLoadingContent(true);
+    try {
+      const res = await fetch(`/api/clients/${clientId}/sources/${source.id}`);
+      if (res.ok) {
+        const data = await res.json();
+        setRawContent(data.content);
+        setShowRawContent(true);
+      }
+    } catch { /* silently fail */ } finally { setIsLoadingContent(false); }
+  };
+
+  // Does this source have expandable detail?
+  const hasDetail = source.type === 'transcript'
+    ? !!(summary || ausgangslage || interviewee)
+    : source.type === 'research'
+      ? !!researchSummary
+      : false;
+
+  // ── Shared: date line ──
+  const dateStr = interviewDate ?? new Date(source.created_at).toLocaleDateString('de-DE');
+
   return (
-    <Card id={`source-${source.id}`} className={`glass-card border-border/50 overflow-hidden transition-opacity ${isDeleting ? 'opacity-40' : ''}`}>
-      <CardHeader
-        className="cursor-pointer hover:bg-muted/20 transition-colors"
-        onClick={() => setIsExpanded(!isExpanded)}
+    <div
+      id={`source-${source.id}`}
+      className={`group rounded-xl border transition-all ${isDeleting ? 'opacity-40' : ''} ${
+        isExpanded
+          ? 'border-border/60 bg-card/60 dark:bg-card/30 shadow-sm'
+          : 'border-border/30 hover:border-border/50 bg-card/30 dark:bg-card/20 hover:bg-card/50 dark:hover:bg-card/30'
+      }`}
+    >
+      {/* Card header — always visible */}
+      <div
+        className={`flex items-start gap-3 p-3.5 ${hasDetail ? 'cursor-pointer' : ''}`}
+        onClick={hasDetail ? () => setIsExpanded(!isExpanded) : undefined}
       >
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className={`w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center shrink-0`}>
-              <TypeIcon size={16} className={config.iconColor} />
-            </div>
-            <CardTitle className="text-base font-medium truncate">{source.name}</CardTitle>
+        {/* Type icon badge */}
+        <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${config.color}`}>
+          <TypeIcon size={14} />
+        </div>
+
+        {/* Content */}
+        <div className="min-w-0 flex-1">
+          {/* Title row */}
+          <div className="flex items-center gap-2">
+            {source.type === 'research' && url ? (
+              <a
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[13px] font-medium text-foreground hover:text-primary transition-colors truncate leading-snug"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {source.name}
+                <ExternalLink size={10} className="inline ml-1 opacity-40" />
+              </a>
+            ) : (
+              <span className="text-[13px] font-medium text-foreground truncate leading-snug">{source.name}</span>
+            )}
           </div>
-          <div className="flex items-center gap-1 shrink-0">
+
+          {/* Meta line — consistent for all types */}
+          <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+            {/* Type-specific subtitle */}
+            {source.type === 'transcript' && interviewee && (
+              <span className="text-[11px] text-muted-foreground/70">
+                {interviewee.name}{interviewee.role ? ` · ${interviewee.role}` : ''}
+              </span>
+            )}
+            {source.type === 'transcript' && !interviewee && (
+              <span className="text-[11px] text-muted-foreground/70">{dateStr}</span>
+            )}
+            {source.type === 'research' && hostname && (
+              <span className="text-[11px] text-muted-foreground/70">{hostname}</span>
+            )}
+            {source.type === 'research' && !hostname && (
+              <span className="text-[11px] text-muted-foreground/70">{dateStr}</span>
+            )}
+            {source.type === 'questionnaire' && (
+              <span className="text-[11px] text-muted-foreground/70">{respondent ?? dateStr}</span>
+            )}
+            {source.type !== 'transcript' && source.type !== 'research' && source.type !== 'questionnaire' && (
+              <span className="text-[11px] text-muted-foreground/70">{dateStr}</span>
+            )}
+
+            {/* Separator dot before badges */}
+            {(isAnalyzing || isCompleted || interviewee?.perspective) && (
+              <span className="text-muted-foreground/30">·</span>
+            )}
+
+            {/* Status badges */}
             {isAnalyzing && (
-              <Badge className="bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20 animate-pulse mr-1">
+              <Badge className="bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20 animate-pulse text-[10px] px-1.5 py-0">
                 Analyse...
               </Badge>
             )}
-            {!showDeleteConfirm && (
-              <button
-                onClick={(e) => { e.stopPropagation(); setShowDeleteConfirm(true); }}
-                className="text-muted-foreground/30 hover:text-destructive p-1.5 rounded-lg hover:bg-destructive/10 transition-colors"
-                title="Quelle löschen"
-              >
-                <Trash2 size={14} />
-              </button>
+            {isCompleted && (
+              <Badge className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 text-[10px] px-1.5 py-0">
+                <Check size={9} className="mr-0.5" /> Analysiert
+              </Badge>
             )}
-            {isExpanded ? <ChevronUp size={14} className="text-muted-foreground" /> : <ChevronDown size={14} className="text-muted-foreground" />}
+            {interviewee?.perspective && (
+              <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                {PERSPECTIVE_LABELS[interviewee.perspective] ?? interviewee.perspective}
+              </Badge>
+            )}
           </div>
+
+          {/* Compact stats row for transcripts */}
+          {source.type === 'transcript' && (
+            <div className="flex items-center gap-3 mt-1.5 text-[10px] text-muted-foreground/50">
+              {interviewee && <span>{dateStr}</span>}
+              {duration && <span>~{duration} Min.</span>}
+              {!duration && explicitDuration && <span>{explicitDuration}</span>}
+              {lang && lang !== 'unknown' && <span>{lang === 'de' ? 'Deutsch' : 'Englisch'}</span>}
+              {ausgangslage && <span>{ausgangslage.total_findings} Erkenntnisse</span>}
+              {interviewer && <span>von {interviewer}</span>}
+            </div>
+          )}
         </div>
 
-        {/* Inline delete confirmation */}
-        {showDeleteConfirm && (
-          <div
-            className="flex items-center gap-2 mt-2 ml-12 p-2 bg-destructive/5 border border-destructive/20 rounded-lg"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <span className="text-xs text-destructive flex-1">Quelle endgültig löschen?</span>
-            <Button variant="ghost" size="sm" className="h-6 text-xs" onClick={() => setShowDeleteConfirm(false)} disabled={isDeleting}>
-              Abbrechen
-            </Button>
-            <Button variant="destructive" size="sm" className="h-6 text-xs" onClick={handleDelete} disabled={isDeleting}>
-              {isDeleting ? 'Löscht...' : 'Löschen'}
-            </Button>
-          </div>
-        )}
+        {/* Actions */}
+        <div className="flex items-center gap-0.5 shrink-0 pt-0.5">
+          {!showDeleteConfirm && (
+            <button
+              onClick={(e) => { e.stopPropagation(); setShowDeleteConfirm(true); }}
+              className="text-muted-foreground/0 group-hover:text-muted-foreground/30 hover:!text-destructive p-1 rounded-md hover:bg-destructive/10 transition-all"
+              title="Quelle löschen"
+            >
+              <Trash2 size={12} />
+            </button>
+          )}
+          {hasDetail && (
+            isExpanded
+              ? <ChevronUp size={13} className="text-muted-foreground/40" />
+              : <ChevronDown size={13} className="text-muted-foreground/0 group-hover:text-muted-foreground/40 transition-colors" />
+          )}
+        </div>
+      </div>
 
-        {/* Type-specific metadata */}
-        <SourceMetadata source={source} />
-      </CardHeader>
-      <CardContent className={isExpanded ? '' : 'pt-0'}>
-        <pre className={`text-xs text-muted-foreground whitespace-pre-wrap font-mono ${isExpanded ? 'max-h-96 overflow-y-auto elegant-scrollbar' : ''}`}>
-          {isExpanded ? source.content : (
+      {/* Delete confirmation */}
+      {showDeleteConfirm && (
+        <div className="flex items-center gap-2 px-3.5 pb-3 ml-11" onClick={(e) => e.stopPropagation()}>
+          <span className="text-[11px] text-destructive">Quelle löschen?</span>
+          <Button variant="ghost" size="sm" className="h-5 text-[11px] px-1.5" onClick={() => setShowDeleteConfirm(false)} disabled={isDeleting}>
+            Abbrechen
+          </Button>
+          <Button variant="destructive" size="sm" className="h-5 text-[11px] px-1.5" onClick={handleDelete} disabled={isDeleting}>
+            {isDeleting ? '...' : 'Löschen'}
+          </Button>
+        </div>
+      )}
+
+      {/* Expanded detail */}
+      {isExpanded && hasDetail && (
+        <div className="px-3.5 pb-3.5 ml-11 space-y-2.5 border-t border-border/20 pt-2.5 mt-0">
+          {/* Transcript detail */}
+          {source.type === 'transcript' && (
             <>
-              {preview}
-              {lines.length > previewLines && (
-                <span className="text-primary/70">{'\n'}... {lines.length - previewLines} weitere Zeilen</span>
+              {summary && (
+                <p className="text-xs text-muted-foreground/80 leading-relaxed">{summary}</p>
+              )}
+
+              {ausgangslage && (
+                <div className="flex flex-wrap gap-1">
+                  {Object.entries(ausgangslage.by_dimension)
+                    .filter(([, count]) => count > 0)
+                    .sort(([, a], [, b]) => b - a)
+                    .map(([dim, count]) => (
+                      <Badge key={dim} variant="outline" className="text-[10px] px-1.5 py-0 font-normal">
+                        {DIMENSION_LABELS[dim] ?? dim}: {count}
+                      </Badge>
+                    ))}
+                </div>
+              )}
+
+              {/* On-demand original text */}
+              <button
+                onClick={handleShowRawContent}
+                className="text-xs text-primary/60 hover:text-primary flex items-center gap-1.5 transition-colors pt-0.5"
+              >
+                <FileText size={11} />
+                {isLoadingContent ? 'Lädt...' : showRawContent ? 'Originaltext ausblenden' : 'Originaltext anzeigen'}
+              </button>
+
+              {showRawContent && rawContent && (
+                <pre className="text-xs text-muted-foreground whitespace-pre-wrap font-mono max-h-80 overflow-y-auto elegant-scrollbar p-3 bg-muted/30 rounded-lg border border-border/30">
+                  {rawContent}
+                </pre>
               )}
             </>
           )}
-        </pre>
-      </CardContent>
-    </Card>
-  );
-}
 
-/** Renders type-specific metadata for a source card */
-function SourceMetadata({ source }: { source: ClientSource }) {
-  const meta = source.metadata;
-
-  if (source.type === 'transcript') {
-    const speakers = meta?.speakers as string[] | undefined;
-    const duration = meta?.estimated_duration_minutes as number | undefined;
-    const explicitDuration = meta?.explicit_duration as string | undefined;
-    const interviewDate = meta?.interview_date as string | undefined;
-    const lang = meta?.language as string | undefined;
-
-    return (
-      <div className="ml-12 mt-1 space-y-1">
-        <div className="text-xs text-muted-foreground">
-          {interviewDate ?? new Date(source.created_at).toLocaleDateString('de-DE')}
-          {duration ? (
-            <span> &middot; ~{duration} Min.</span>
-          ) : explicitDuration ? (
-            <span> &middot; {explicitDuration}</span>
-          ) : null}
-          {lang && lang !== 'unknown' && (
-            <span> &middot; {lang === 'de' ? 'Deutsch' : 'Englisch'}</span>
+          {/* Research detail */}
+          {source.type === 'research' && researchSummary && (
+            <p className="text-xs text-muted-foreground/80 leading-relaxed">{researchSummary}</p>
           )}
         </div>
-        {speakers && speakers.length > 0 && (
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Users size={12} className="text-purple-500 dark:text-purple-400 shrink-0" />
-            <span>{speakers.join(', ')}</span>
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  if (source.type === 'questionnaire') {
-    const respondent = meta?.respondent as string | undefined;
-    const completedAt = meta?.completed_at as string | undefined;
-    const sections = meta?.sections_count as number | undefined;
-
-    return (
-      <div className="ml-12 mt-1 space-y-1">
-        <div className="text-xs text-muted-foreground">
-          {completedAt ?? new Date(source.created_at).toLocaleDateString('de-DE')}
-          {sections && <span> &middot; {sections} Abschnitte</span>}
-        </div>
-        {respondent && (
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Users size={12} className="text-blue-500 dark:text-blue-400 shrink-0" />
-            <span>{respondent}</span>
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  if (source.type === 'research') {
-    const topic = meta?.topic as string | undefined;
-    const sourceUrl = meta?.source_url as string | undefined;
-
-    return (
-      <div className="ml-12 mt-1 space-y-1">
-        <div className="text-xs text-muted-foreground">
-          {new Date(source.created_at).toLocaleDateString('de-DE')}
-          {topic && <span> &middot; {topic}</span>}
-        </div>
-        {sourceUrl && (
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Globe size={12} className="text-green-500 dark:text-green-400 shrink-0" />
-            <span className="truncate">{sourceUrl}</span>
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  // Default: just date
-  return (
-    <div className="ml-12 mt-1">
-      <div className="text-xs text-muted-foreground">
-        {new Date(source.created_at).toLocaleDateString('de-DE')}
-      </div>
+      )}
     </div>
   );
 }

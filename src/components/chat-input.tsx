@@ -2,7 +2,8 @@
 
 import { useState, useRef, useEffect, KeyboardEvent, DragEvent, ClipboardEvent, ChangeEvent } from 'react';
 import { Button } from '@/components/ui/button';
-import { SendHorizontal, Paperclip, X, FileText, Square } from 'lucide-react';
+import { SendHorizontal, Paperclip, X, FileText, Square, Target } from 'lucide-react';
+import type { ChatContextItem } from '@/types/chat';
 
 const LARGE_PASTE_THRESHOLD = 500;
 
@@ -17,6 +18,8 @@ interface ChatInputProps {
   isLoading?: boolean;
   placeholder?: string;
   onStop?: () => void;
+  contextItems?: ChatContextItem[];
+  onRemoveContext?: (id: string) => void;
 }
 
 function formatFileSize(bytes: number): string {
@@ -25,7 +28,7 @@ function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export function ChatInput({ onSend, isLoading = false, placeholder = 'Nachricht eingeben...', onStop }: ChatInputProps) {
+export function ChatInput({ onSend, isLoading = false, placeholder = 'Nachricht eingeben...', onStop, contextItems, onRemoveContext }: ChatInputProps) {
   const [input, setInput] = useState('');
   const [attachment, setAttachment] = useState<FileAttachment | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
@@ -120,7 +123,12 @@ export function ChatInput({ onSend, isLoading = false, placeholder = 'Nachricht 
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  const effectivePlaceholder = isLoading ? 'Agent denkt nach...' : placeholder;
+  const hasContext = contextItems && contextItems.length > 0;
+  const effectivePlaceholder = isLoading
+    ? 'Agent denkt nach...'
+    : hasContext
+      ? `Was möchtest du zu ${contextItems.length === 1 ? 'dieser Erkenntnis' : 'diesen Erkenntnissen'}?`
+      : placeholder;
 
   return (
     <div
@@ -133,6 +141,30 @@ export function ChatInput({ onSend, isLoading = false, placeholder = 'Nachricht 
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
+      {/* Context chips (selected findings from panel) */}
+      {hasContext && (
+        <div className="flex flex-wrap gap-1.5 mx-3 mt-3">
+          {contextItems.map((item) => (
+            <div
+              key={item.id}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-primary/10 border border-primary/20 rounded-lg text-xs"
+            >
+              <Target size={10} className="text-primary shrink-0" />
+              <span className="font-medium text-primary truncate max-w-[150px]">{item.title}</span>
+              {item.dimension && (
+                <span className="text-muted-foreground/60 text-[10px]">{item.dimension}</span>
+              )}
+              <button
+                onClick={() => onRemoveContext?.(item.id)}
+                className="text-muted-foreground/40 hover:text-foreground transition-colors"
+              >
+                <X size={10} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Attachment preview */}
       {attachment && (
         <div className="flex items-center gap-3 mx-3 mt-3 px-3 py-2.5 bg-muted/50 border border-border/50 rounded-xl">

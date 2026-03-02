@@ -31,7 +31,7 @@ import {
   INITIAL_PANEL_STATE,
   panelReducer,
 } from '@/types/panel-control';
-import { ChatSession, ChatSessionWithClient, SESSION_TIMEOUT_MS } from '@/types/chat';
+import { ChatSession, ChatSessionWithClient, ChatContextItem, SESSION_TIMEOUT_MS } from '@/types/chat';
 
 // ─── Context for shell state ──────────────────────────────
 
@@ -63,6 +63,11 @@ interface AppShellContextType {
   // Chat message injection (for inline inputs outside ChatView)
   injectChatMessage: (content: string) => void;
   registerChatHandler: (handler: ((content: string) => void) | null) => void;
+  // Finding selection → chat context (multi-select from panel)
+  selectedContextItems: ChatContextItem[];
+  selectContextItem: (item: ChatContextItem) => void;
+  deselectContextItem: (id: string) => void;
+  clearSelectedContext: () => void;
 }
 
 const AppShellContext = createContext<AppShellContextType | null>(null);
@@ -159,7 +164,7 @@ export function AppShell({ children }: AppShellProps) {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     const tab = params.get('tab');
-    const validTabs: PanelTab[] = ['übersicht', 'profil', 'ausgangslage', 'handlungsfelder', 'roadmap', 'daten', 'artefakte'];
+    const validTabs: PanelTab[] = ['übersicht', 'profil', 'erkenntnisse', 'gesamtbild', 'strategie', 'roadmap', 'daten', 'artefakte'];
     if (tab && validTabs.includes(tab as PanelTab)) {
       baseDispatchPanelEvent({ type: 'navigate_tab', tab: tab as PanelTab });
     }
@@ -335,8 +340,30 @@ export function AppShell({ children }: AppShellProps) {
     }, isChatCollapsed ? 350 : 0);
   }, [isChatCollapsed]);
 
+  // ─── Finding Selection → Chat Context ──────────────────
+  const [selectedContextItems, setSelectedContextItems] = useState<ChatContextItem[]>([]);
+
+  const selectContextItem = useCallback((item: ChatContextItem) => {
+    setSelectedContextItems((prev) => {
+      const exists = prev.some((i) => i.id === item.id);
+      if (exists) return prev.filter((i) => i.id !== item.id);
+      // Auto-expand chat when adding a finding as context
+      if (!exists && isChatCollapsed) setIsChatCollapsed(false);
+      return [...prev, item];
+    });
+  }, [isChatCollapsed]);
+
+  const deselectContextItem = useCallback((id: string) => {
+    setSelectedContextItems((prev) => prev.filter((i) => i.id !== id));
+  }, []);
+
+  const clearSelectedContext = useCallback(() => {
+    setSelectedContextItems([]);
+  }, []);
+
   // Enhanced dispatch that handles navigation for switch_client events
-  const dispatchPanelEvent = (event: PanelControlEvent) => {
+  // MUST be useCallback — child components use this in useEffect deps
+  const dispatchPanelEvent = useCallback((event: PanelControlEvent) => {
     // Handle navigation events
     if (event.type === 'switch_client') {
       if (event.clientId) {
@@ -354,7 +381,7 @@ export function AppShell({ children }: AppShellProps) {
     }
     // Dispatch to reducer for panel state updates
     baseDispatchPanelEvent(event);
-  };
+  }, [router]);
 
   // Determine if we're on a client page
   const isClientPage = pathname?.startsWith('/clients/');
@@ -407,6 +434,10 @@ export function AppShell({ children }: AppShellProps) {
         onSessionActivity,
         injectChatMessage,
         registerChatHandler,
+        selectedContextItems,
+        selectContextItem,
+        deselectContextItem,
+        clearSelectedContext,
       }}
     >
       <div className="flex flex-col h-screen bg-background">

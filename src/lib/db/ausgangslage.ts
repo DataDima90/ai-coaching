@@ -7,6 +7,7 @@ import { supabase } from './supabase';
 import type {
   AusganglageDimensionKey,
   Finding,
+  FindingNote,
   FindingRow,
   Citation,
   CitationRow,
@@ -265,16 +266,31 @@ export async function saveFindings(
 
 /**
  * Mark a finding as contested (called when contradiction detected).
+ * Appends a note with the author name (agent or berater).
  */
 export async function markContested(
   findingId: string,
-  note: string
+  note: string,
+  author: string = 'ORION'
 ): Promise<void> {
+  // Load existing notes to append
+  const { data: existing } = await supabase
+    .from('findings')
+    .select('notes')
+    .eq('id', findingId)
+    .single();
+
+  const existingNotes: FindingNote[] = (existing?.notes as FindingNote[]) ?? [];
+  const updatedNotes: FindingNote[] = [
+    ...existingNotes,
+    { author, text: note, created_at: new Date().toISOString() },
+  ];
+
   await supabase
     .from('findings')
     .update({
       status: 'contested',
-      consultant_note: note,
+      notes: updatedNotes,
       updated_at: new Date().toISOString(),
     })
     .eq('id', findingId);
@@ -289,8 +305,11 @@ export async function updateFinding(
     description?: string;
     severity?: string | null;
     status?: string;
-    consultant_note?: string | null;
     tags?: string[];
+    confidence?: FindingConfidence;
+    affected_departments?: string[];
+    affected_processes?: string[];
+    stakeholder_level?: StakeholderLevel | null;
   }
 ): Promise<void> {
   const { error } = await supabase
@@ -303,6 +322,119 @@ export async function updateFinding(
     .eq('id', findingId);
 
   if (error) throw new Error(`Failed to update finding: ${error.message}`);
+}
+
+/**
+ * Append a note to a finding's notes array.
+ * Author can be an agent name ('SCOUT', 'SENTINEL') or berater name ('Dimitri Wilhelm').
+ */
+export async function addFindingNote(
+  findingId: string,
+  author: string,
+  text: string
+): Promise<void> {
+  const { data: existing } = await supabase
+    .from('findings')
+    .select('notes')
+    .eq('id', findingId)
+    .single();
+
+  const existingNotes: FindingNote[] = (existing?.notes as FindingNote[]) ?? [];
+  const updatedNotes: FindingNote[] = [
+    ...existingNotes,
+    { author, text, created_at: new Date().toISOString() },
+  ];
+
+  const { error } = await supabase
+    .from('findings')
+    .update({
+      notes: updatedNotes,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', findingId);
+
+  if (error) throw new Error(`Failed to add note: ${error.message}`);
+}
+
+// ── Delete Finding (soft-delete → superseded) ───────────
+
+/**
+ * Soft-deletes a finding by setting status to 'superseded'.
+ * The finding is preserved for audit trail but excluded from all queries.
+ */
+export async function deleteFinding(findingId: string): Promise<void> {
+  const { error } = await supabase
+    .from('findings')
+    .update({
+      status: 'superseded',
+      updated_by: 'berater',
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', findingId);
+
+  if (error) throw new Error(`Failed to delete finding: ${error.message}`);
+}
+
+// ── Create Manual Finding (Berater adds via chat) ───────
+
+/**
+ * Creates a new finding manually (not from SCOUT extraction).
+ * No citations needed — manual findings are consultant assessments.
+ */
+export async function createManualFinding(
+  clientId: string,
+  data: {
+    dimension: AusganglageDimensionKey;
+    title: string;
+    description: string;
+    severity?: string | null;
+    tags?: string[];
+    affected_departments?: string[];
+    affected_processes?: string[];
+    stakeholder_level?: StakeholderLevel | null;
+    note?: { author: string; text: string } | null;
+  }
+): Promise<{ id: string }> {
+  // Get next sort_order for this dimension
+  const { data: existing } = await supabase
+    .from('findings')
+    .select('sort_order')
+    .eq('client_id', clientId)
+    .eq('dimension', data.dimension)
+    .neq('status', 'superseded')
+    .order('sort_order', { ascending: false })
+    .limit(1);
+
+  const nextOrder = existing && existing.length > 0 ? (existing[0].sort_order ?? 0) + 1 : 0;
+
+  const notes: FindingNote[] = data.note
+    ? [{ author: data.note.author, text: data.note.text, created_at: new Date().toISOString() }]
+    : [];
+
+  const { data: newFinding, error } = await supabase
+    .from('findings')
+    .insert({
+      client_id: clientId,
+      dimension: data.dimension,
+      title: data.title,
+      description: data.description,
+      severity: data.severity ?? null,
+      status: 'confirmed',
+      confidence: 'medium',
+      tags: data.tags ?? [],
+      created_by: 'berater',
+      updated_by: 'berater',
+      sort_order: nextOrder,
+      affected_departments: data.affected_departments ?? [],
+      affected_processes: data.affected_processes ?? [],
+      stakeholder_level: data.stakeholder_level ?? null,
+      notes,
+    })
+    .select('id')
+    .single();
+
+  if (error) throw new Error(`Failed to create manual finding: ${error.message}`);
+  return { id: newFinding.id };
 }
 
 // ── Dimension Summaries ─────────────────────────────────
@@ -437,7 +569,7 @@ function toFinding(row: FindingRow): Omit<Finding, 'citations' | 'source_count'>
     tags: row.tags ?? [],
     created_by: row.created_by,
     updated_by: row.updated_by,
-    consultant_note: row.consultant_note,
+    notes: (row.notes as FindingNote[]) ?? [],
     sort_order: row.sort_order,
     created_at: row.created_at,
     updated_at: row.updated_at,

@@ -40,6 +40,14 @@ export type FindingConfidence = 'high' | 'medium' | 'low';
 export type FindingSeverity = 'critical' | 'high' | 'medium' | 'low';
 export type StakeholderLevel = 'operativ' | 'management' | 'c-level' | 'querschnitt';
 
+// ── Finding Note (agent or consultant annotation) ───────
+
+export interface FindingNote {
+  author: string;      // Agent name ('SCOUT', 'SENTINEL', 'ORION') or Berater name ('Dimitri Wilhelm')
+  text: string;
+  created_at: string;
+}
+
 // ── Citation (source evidence) ──────────────────────────
 
 export interface Citation {
@@ -68,7 +76,7 @@ export interface Finding {
   tags: string[];
   created_by: string;             // 'agent:scout' | 'berater' | 'agent:orion'
   updated_by: string;
-  consultant_note: string | null;
+  notes: FindingNote[];
   sort_order: number;
   created_at: string;
   updated_at: string;
@@ -276,7 +284,7 @@ export interface FindingRow {
   tags: string[];
   created_by: string;
   updated_by: string;
-  consultant_note: string | null;
+  notes: FindingNote[] | null;    // JSONB array from Supabase
   sort_order: number;
   created_at: string;
   updated_at: string;

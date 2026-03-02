@@ -38,7 +38,8 @@ export const STAGE_MAX_TOKENS = {
   evaluation: 16384,    // Detailed scores + rationale for each use case
   ranking: 16384,       // Composite scores and rationale for all use cases
   evaluateAndRank: 20480, // Combined PRISM stage (evaluate + rank in one call)
-  synthesis: 16384,     // Strategic themes with executive summaries and connection matrix
+  synthesis: 16384,     // ATLAS v3: 5-section strategic overview (no opportunity clusters — separate strategy agent)
+  strategy: 40960,      // COMPASS v2: KI-Strategie-Fahrplan (7 sections + maturity assessment + prerequisites + competitive gap)
 } as const;
 
 // Coordinator configuration for Phase 3 self-orchestration

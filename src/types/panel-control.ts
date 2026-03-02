@@ -1,9 +1,10 @@
-// Panel tabs matching ResultsPanel sections (v3 Information Architecture)
+// Panel tabs matching ResultsPanel sections (v3 Information Architecture — 2026-02-18)
 export type PanelTab =
   | 'übersicht'
   | 'profil'
-  | 'ausgangslage'
-  | 'handlungsfelder'
+  | 'erkenntnisse'
+  | 'gesamtbild'
+  | 'strategie'
   | 'roadmap'
   | 'daten'
   | 'artefakte';
@@ -65,8 +66,9 @@ export function panelReducer(state: PanelState, event: PanelControlEvent): Panel
 export const TAB_LABELS: Record<PanelTab, string> = {
   übersicht: 'Übersicht',
   profil: 'Profil',
-  ausgangslage: 'Ausgangslage',
-  handlungsfelder: 'Handlungsfelder',
+  erkenntnisse: 'Erkenntnisse',
+  gesamtbild: 'Gesamtbild',
+  strategie: 'Strategie',
   roadmap: 'Roadmap',
   daten: 'Daten',
   artefakte: 'Artefakte',

@@ -1,4 +1,4 @@
-import { loadSources, saveSource } from '@/lib/db/sources';
+import { loadSourceSummaries, saveSource } from '@/lib/db/sources';
 import type { SourceType } from '@/types/sources';
 
 export const dynamic = 'force-dynamic';
@@ -11,7 +11,7 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const sources = await loadSources(id);
+    const sources = await loadSourceSummaries(id);
 
     return Response.json({ sources });
   } catch (error) {
